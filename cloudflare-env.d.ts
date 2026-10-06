@@ -10,6 +10,8 @@ interface __BaseEnv_CloudflareEnv {
 	PAYME_BASE_URL: "https://sandbox.payme.io/api" | "https://live.payme.io/api";
 	PAYME_CALLBACK_URL: "https://fax-direct-dev.shmigelsky.workers.dev/api/webhooks/payment" | "https://fax.direct/api/webhooks/payment";
 	PAYME_RETURN_URL: "https://fax-direct-dev.shmigelsky.workers.dev/payment/return" | "https://fax.direct/payment/return";
+	CLOUDCONVERT_BASE_URL: string;
+	CLOUDCONVERT_API_KEY: string;
 	POSTHOOK_API_KEY: string;
 	SESSION_COOKIE_PASSWORD: string;
 	NEXTJS_ENV: string;
