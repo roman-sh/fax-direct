@@ -17,6 +17,12 @@ import {
 
 import type { MarketConfig } from "@/server/config/market-config.schema"
 import { getMarketConfig } from "@/server/config/market-config.service"
+import { createPdfConversionJob } from "@/server/document/cloudconvert.service"
+import {
+  DOCUMENT_CONVERSION_RESULT_EVENT,
+  type DocumentConversionResult,
+} from "@/server/document/document-conversion.constants"
+import { createR2DocumentUrls } from "@/server/document/r2-document-urls"
 import { calculateFaxQuote } from "@/server/quote/quote.service"
 import {
   inspectPdfFile,
@@ -170,10 +176,78 @@ export class DocumentPreparationWorkflow extends WorkflowEntrypoint<
           }
           break
 
-        case "docx":
+        case "docx": {
+          // CloudConvert reads the original from R2 and replaces that same
+          // object with a PDF. The signed URLs never enter a Workflow result.
+          // Creating the job does not mean conversion has finished.
+          await step.do(
+            "start-docx-to-pdf-conversion",
+            {
+              retries: { limit: 0, delay: 0 },
+            },
+            async () => {
+              const accessKeyId = this.env.R2_ACCESS_KEY_ID
+              const secretAccessKey = this.env.R2_SECRET_ACCESS_KEY
+
+              if (!accessKeyId || !secretAccessKey) {
+                throw new Error("R2 URL signing is not configured.")
+              }
+
+              const { readUrl, writeUrl } = await createR2DocumentUrls(
+                detectedDocument.objectKey,
+                {
+                  accountId: this.env.R2_ACCOUNT_ID,
+                  bucketName: this.env.R2_BUCKET_NAME,
+                  accessKeyId,
+                  secretAccessKey,
+                }
+              )
+
+              await createPdfConversionJob({
+                inputFormat: "docx",
+                originalName: detectedDocument.originalName,
+                readUrl,
+                writeUrl,
+                workflowInstanceId: event.instanceId,
+              })
+            }
+          )
+
+          // This preparation run pauses for a conversion-result event.
+          // The job created above uses `event.instanceId` (Cloudflare's ID for
+          // this preparation run) as its tag. CloudConvert includes that tag
+          // when it calls the job's webhook URL. Our handler uses the tag to
+          // find this preparation run and sends it a { status } event.
+          // waitForEvent returns that event as `conversion`. Its payload is
+          // our handler's message, not the converted file or CloudConvert's
+          // raw response. A timeout fails preparation but does not cancel the job.
+          const conversion = await step.waitForEvent<DocumentConversionResult>(
+            "wait-for-docx-conversion",
+            {
+              type: DOCUMENT_CONVERSION_RESULT_EVENT,
+              timeout: "1 minute",
+            }
+          )
+
+          // The webhook was routed to this run by the job tag. A "finished"
+          // signal means CloudConvert has written the PDF to R2.
+          if (conversion.payload.status !== "finished") {
+            throw new Error("DOCX conversion did not finish.")
+          }
+
+          // The converted bytes now follow the existing PDF validation path.
+          preprocessedDocument = {
+            kind: "pdf",
+            objectKey: detectedDocument.objectKey,
+            originalName: detectedDocument.originalName,
+            format: "pdf",
+          }
+          break
+        }
+
         case "xlsx":
         case "pptx":
-          // Office-to-PDF conversion and its completion event will run here.
+          // Other Office formats remain unsupported until enabled separately.
           preprocessedDocument = {
             kind: "unsupported",
           }

@@ -13,18 +13,18 @@ export type CreatePdfConversionJobInput = {
   originalName: string
   /** Temporary GET URL for the original file in R2. */
   readUrl: string
-  /** Fax session ID, echoed in the job tag for later correlation. */
-  sessionId: string
+  /** Workflow instance ID, echoed in the job tag for webhook routing. */
+  workflowInstanceId: string
   /** Temporary PUT URL for the converted PDF at the same R2 key. */
   writeUrl: string
 }
 
-/** Starts import → conversion → export; does not wait for completion. */
+/** Starts import → conversion → export and returns CloudConvert's job ID. */
 export async function createPdfConversionJob({
   inputFormat,
   originalName,
   readUrl,
-  sessionId,
+  workflowInstanceId,
   writeUrl,
 }: CreatePdfConversionJobInput): Promise<string> {
   const response = await fetch(`${env.CLOUDCONVERT_BASE_URL}/jobs`, {
@@ -35,7 +35,7 @@ export async function createPdfConversionJob({
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      tag: sessionId,
+      tag: workflowInstanceId,
       tasks: {
         import: {
           operation: "import/url",
