@@ -1,7 +1,7 @@
 /** Signal sent to the preparation Workflow when a CloudConvert job ends. */
 export const DOCUMENT_CONVERSION_RESULT_EVENT = "document-conversion-result"
 
-/** Our small event payload, not CloudConvert's raw webhook response. */
+/** CloudConvert's event name, without the full job or task details. */
 export type DocumentConversionResult = {
-  status: "finished" | "failed"
+  event: "job.finished" | "job.failed"
 }

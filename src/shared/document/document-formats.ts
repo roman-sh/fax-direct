@@ -5,6 +5,9 @@ export const ACCEPTED_DOCUMENT_FORMATS = {
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
   png: "image/png",
+  // DOCX is converted to PDF before InterFAX submission, so it has no
+  // original-format content type at the fax boundary.
+  docx: null,
 } as const
 
 /** Returns the lowercase extension without its leading dot. */

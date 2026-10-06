@@ -127,6 +127,7 @@
     // together. No trailing slash: callers append their own path segment.
     "PAYME_BASE_URL": "https://live.payme.io/api",
     "PAYME_CALLBACK_URL": "https://fax.direct/api/webhooks/payment",
+    "CLOUDCONVERT_WEBHOOK_URL": "https://fax.direct/api/webhooks/cloudconvert",
     // Where PayMe sends the customer's browser after a successful payment.
     // Paying with Bit on a phone leaves the browser for the Bit application,
     // which hands the return URL back as a new tab; without this the customer
@@ -202,7 +203,8 @@
         ],
       },
       "vars": {
-        "CLOUDCONVERT_BASE_URL": "https://sandbox.api.cloudconvert.com/v2",
+        "CLOUDCONVERT_BASE_URL": "https://api.sandbox.cloudconvert.com/v2",
+        "CLOUDCONVERT_WEBHOOK_URL": "https://fax-direct-dev.shmigelsky.workers.dev/api/webhooks/cloudconvert",
         "PAYME_BASE_URL": "https://sandbox.payme.io/api",
         "PAYME_CALLBACK_URL": "https://fax-direct-dev.shmigelsky.workers.dev/api/webhooks/payment",
         "PAYME_RETURN_URL": "https://fax-direct-dev.shmigelsky.workers.dev/payment/return",

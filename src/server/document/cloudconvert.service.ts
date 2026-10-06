@@ -36,6 +36,7 @@ export async function createPdfConversionJob({
     },
     body: JSON.stringify({
       tag: workflowInstanceId,
+      webhook_url: env.CLOUDCONVERT_WEBHOOK_URL,
       tasks: {
         import: {
           operation: "import/url",

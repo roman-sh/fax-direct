@@ -12,6 +12,7 @@ interface __BaseEnv_CloudflareEnv {
 	PAYME_RETURN_URL: "https://fax-direct-dev.shmigelsky.workers.dev/payment/return" | "https://fax.direct/payment/return";
 	CLOUDCONVERT_BASE_URL: string;
 	CLOUDCONVERT_API_KEY: string;
+	CLOUDCONVERT_WEBHOOK_URL: string;
 	R2_ACCOUNT_ID: string;
 	R2_BUCKET_NAME: string;
 	R2_ACCESS_KEY_ID: string;

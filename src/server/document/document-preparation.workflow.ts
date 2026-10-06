@@ -217,7 +217,7 @@ export class DocumentPreparationWorkflow extends WorkflowEntrypoint<
           // The job created above uses `event.instanceId` (Cloudflare's ID for
           // this preparation run) as its tag. CloudConvert includes that tag
           // when it calls the job's webhook URL. Our handler uses the tag to
-          // find this preparation run and sends it a { status } event.
+          // find this preparation run and sends it the CloudConvert event name.
           // waitForEvent returns that event as `conversion`. Its payload is
           // our handler's message, not the converted file or CloudConvert's
           // raw response. A timeout fails preparation but does not cancel the job.
@@ -229,9 +229,9 @@ export class DocumentPreparationWorkflow extends WorkflowEntrypoint<
             }
           )
 
-          // The webhook was routed to this run by the job tag. A "finished"
-          // signal means CloudConvert has written the PDF to R2.
-          if (conversion.payload.status !== "finished") {
+          // The webhook was routed to this run by the job tag. "job.finished"
+          // means CloudConvert has written the PDF to R2.
+          if (conversion.payload.event !== "job.finished") {
             throw new Error("DOCX conversion did not finish.")
           }
 
