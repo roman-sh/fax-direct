@@ -122,6 +122,9 @@
    * https://developers.cloudflare.com/workers/configuration/secrets/
    */
   "vars": {
+    "CLOUDCONVERT_BASE_URL": "https://api.cloudconvert.com/v2",
+    "R2_ACCOUNT_ID": "094b9620db11564b5864c0afaebae778",
+    "R2_BUCKET_NAME": "fax-direct-documents",
     // PayMe production. The sandbox is https://sandbox.payme.io/api, and each
     // environment has its own seller ID, so this and PAYME_SELLER_ID move
     // together. No trailing slash: callers append their own path segment.

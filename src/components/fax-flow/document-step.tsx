@@ -74,7 +74,7 @@ export function DocumentStep({
     <>
       <CardHeading
         title="בחירת המסמך"
-        description="בחרו קובץ PDF או תמונה לשליחה."
+        description="בחרו מסמך או תמונה לשליחה."
       />
       <CardContent className="flex min-h-0 flex-1 flex-col gap-5 p-7">
         <input
@@ -124,7 +124,7 @@ export function DocumentStep({
               title={displayedName}
               className="max-w-xl truncate text-base font-semibold"
             >
-              {displayedName ?? "גררו לכאן קובץ PDF או תמונה"}
+              {displayedName ?? "לחצו כדי לבחור מסמך או תמונה"}
             </span>
             {statusMessage ? (
               <span
@@ -225,7 +225,7 @@ function getDocumentStatusMessage(
     return null
   }
 
-  return "או לחצו כדי לבחור קובץ מהמחשב"
+  return "או גררו לכאן קובץ מהמחשב"
 }
 
 function getDocumentErrorMessage(
