@@ -6,7 +6,6 @@ import { FaxSheet } from "@/components/fax-sheet"
 import { HowItWorks } from "@/components/how-it-works"
 import { SiteFooter } from "@/components/site-footer"
 import { getMarketConfig } from "@/server/config/market-config.service"
-import { formatFaxQuote } from "@/lib/format-fax-quote"
 
 export const dynamic = "force-dynamic"
 
@@ -18,15 +17,12 @@ const facts = [
   "המסמך נמחק אחרי השליחה",
 ]
 
-export async function generateMetadata(): Promise<Metadata> {
-  const config = await getHomepageMarketConfig()
-  const price = formatFaxQuote(config.price)
-
+export function generateMetadata(): Metadata {
   return {
-    description: `שולחים פקס אונליין בישראל בלי מכונת פקס ובלי הרשמה. מעלים קובץ PDF, מסמך Word (DOCX) או תמונה, מזינים את מספר הנמען, משלמים ${price} ועוקבים אחרי מצב השליחה באותו עמוד.`,
+    description: "שליחת פקס חד־פעמי ללא הרשמה, עם מעקב בזמן אמת עד אישור מסירה. תשלום בביט",
     openGraph: {
       title: "שליחת פקס אונליין ללא הרשמה | Fax Direct",
-      description: `שליחת פקס חד־פעמית מהדפדפן: קובץ PDF, מסמך Word (DOCX) או תמונה, מספר נמען, ${price} ומעקב אחרי המסירה.`,
+      description: "שליחת פקס חד־פעמי ללא הרשמה, עם מעקב בזמן אמת עד אישור מסירה. תשלום בביט",
       locale: "he_IL",
       type: "website",
     },
