@@ -80,7 +80,7 @@ export function DocumentStep({
         <input
           id="fax-document"
           type="file"
-          accept={Object.keys(ACCEPTED_DOCUMENT_FORMATS).map(
+          accept={ACCEPTED_DOCUMENT_FORMATS.map(
             (format) => `.${format}`
           ).join(",")}
           disabled={isBusy}

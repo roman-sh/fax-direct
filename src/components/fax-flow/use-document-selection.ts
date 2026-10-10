@@ -31,7 +31,7 @@ export function useDocumentSelection({
     }
 
     const extension = getDocumentExtension(nextFile.name)
-    const isAccepted = Object.keys(ACCEPTED_DOCUMENT_FORMATS).some(
+    const isAccepted = ACCEPTED_DOCUMENT_FORMATS.some(
       (format) => format === extension
     )
 

@@ -50,7 +50,6 @@ export async function createR2InterfaxDocumentSource(
 
   return {
     sizeBytes: object.size,
-    format: document.format,
     read: () =>
       readR2Document(bucket, document.objectKey, object.etag, object.size),
   }

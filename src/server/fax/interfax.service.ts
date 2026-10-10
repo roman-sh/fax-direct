@@ -13,22 +13,18 @@ import {
   readJson,
 } from "@/server/fax/interfax.error"
 import { INTERFAX_BASE_URL } from "@/config"
-import { ACCEPTED_DOCUMENT_FORMATS } from "@/shared/document/document-formats"
-import type { FaxDocumentFormat } from "@/shared/session/fax-session.types"
 
 const INTERFAX_SINGLE_ATTEMPT = "1"
 const INTERFAX_FINE_RESOLUTION = "Fine"
-const INTERFAX_FIT_TO_PAGE_SCALE = "scale"
 
 type InterfaxEnvironment = Pick<
   CloudflareEnv,
   "INTERFAX_USERNAME" | "INTERFAX_PASSWORD"
 >
 
-/** A validated document whose bytes can be loaded before submission. */
+/** A validated PDF whose bytes can be loaded before submission. */
 export type InterfaxDocumentSource = {
   sizeBytes: number
-  format: FaxDocumentFormat
   read(): Promise<ArrayBuffer>
 }
 
@@ -89,18 +85,13 @@ export class InterfaxService {
     url.searchParams.set("resolution", INTERFAX_FINE_RESOLUTION)
     url.searchParams.set("retriesToPerform", INTERFAX_SINGLE_ATTEMPT)
     url.searchParams.set("pageHeader", "N")
-    if (document.format !== "pdf") {
-      // Let InterFAX fit a native image onto a fax page during rendering.
-      // The image bytes in R2 remain unchanged.
-      url.searchParams.set("fitToPage", INTERFAX_FIT_TO_PAGE_SCALE)
-    }
 
     const response = await fetch(url, {
       method: "POST",
       headers: {
         Accept: "application/json",
         Authorization: this.authorization,
-        "Content-Type": ACCEPTED_DOCUMENT_FORMATS[document.format],
+        "Content-Type": "application/pdf",
       },
       body: bytes,
     })

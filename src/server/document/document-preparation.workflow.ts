@@ -146,7 +146,11 @@ export class DocumentPreparationWorkflow extends WorkflowEntrypoint<
       if (format.ext !== "pdf") {
         // Check support separately from detection. An image MIME type alone
         // would also admit excluded formats such as TIFF.
-        if (!(format.ext in ACCEPTED_DOCUMENT_FORMATS)) {
+        if (
+          !ACCEPTED_DOCUMENT_FORMATS.some(
+            (extension) => extension === format.ext
+          )
+        ) {
           await step.do("publish-document-failure", async () => {
             await sessionObject.failDocument("INVALID_FILE_TYPE")
           })

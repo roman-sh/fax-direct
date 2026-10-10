@@ -22,7 +22,7 @@ export function SupportedFormatsPopover() {
             </Popover.Title>
             <Popover.Description className="mt-1 text-sm text-muted-foreground">
               <bdi dir="ltr">
-                {Object.keys(ACCEPTED_DOCUMENT_FORMATS)
+                {ACCEPTED_DOCUMENT_FORMATS
                   .map((format) => `.${format.toUpperCase()}`)
                   .join(", ")}
               </bdi>

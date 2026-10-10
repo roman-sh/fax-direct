@@ -1,14 +1,14 @@
 import { extname } from "pathe"
 
-export const ACCEPTED_DOCUMENT_FORMATS = {
-  pdf: "application/pdf",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  png: "image/png",
-  // These formats are converted to PDF before InterFAX submission.
-  heic: null,
-  docx: null,
-} as const
+/** Accepted upload extensions; all non-PDF files are converted to PDF. */
+export const ACCEPTED_DOCUMENT_FORMATS = [
+  "pdf",
+  "jpg",
+  "jpeg",
+  "png",
+  "heic",
+  "docx",
+] as const
 
 /** Returns the lowercase extension without its leading dot. */
 export function getDocumentExtension(fileName: string): string {
