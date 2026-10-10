@@ -1,5 +1,5 @@
 /**
- * Implements Fax Direct's PayMe boundary for creating one hosted sale.
+ * Implements Fax Direct's PayMe boundary for creating one hosted Bit sale.
  * Application orchestration, persistence, and browser state remain elsewhere.
  */
 import {
@@ -30,7 +30,7 @@ export type GeneratePayMeSaleResult = {
   /** Currency echoed by PayMe. */
   currency: "ILS"
   /** Payment method echoed by PayMe. */
-  paymentMethod: "multi"
+  paymentMethod: "bit"
   /** Numeric sale code assigned by PayMe. */
   payMeSaleCode: number
   /** Unique sale identifier assigned by PayMe. */
@@ -95,7 +95,7 @@ export class PayMeService {
   }
 
   /**
-   * Creates a regular J4 multi-method sale and returns the hosted checkout details.
+   * Creates a regular J4 Bit sale and returns the hosted checkout details.
    * PayMe reports ordinary API rejections in JSON with HTTP status 200, so the
    * response body's `status_code` is authoritative rather than `response.ok`.
    */
@@ -120,8 +120,10 @@ export class PayMeService {
         product_name: productName,
         transaction_id: transactionId,
         sale_type: "sale",
-        // PayMe presents the methods enabled for this merchant on one sale.
-        sale_payment_method: "multi",
+        // Bit is intentionally server-owned for the first integration. Add
+        // future methods explicitly instead of forwarding arbitrary client input.
+        sale_payment_method: "bit",
+        layout: "dynamic", // Desktop QR and mobile Bit deep link.
         sale_callback_url: callbackUrl,
         // Returns the customer to our own delivery status instead of leaving
         // them on PayMe's confirmation page. It is a browser redirect only:
@@ -155,16 +157,8 @@ export class PayMeService {
       })
     }
 
-    // PayMe pre-fills its required buyer fields from the hosted page URL.
-    // These generic details keep the fax flow anonymous to the customer.
-    const checkoutUrl = new URL(payme.sale_url)
-    checkoutUrl.searchParams.set("first_name", "לקוח")
-    checkoutUrl.searchParams.set("last_name", "מזדמן")
-    checkoutUrl.searchParams.set("phone", "0500000000")
-    checkoutUrl.searchParams.set("email", "guest@fax.direct")
-
     return {
-      checkoutUrl: checkoutUrl.toString(),
+      checkoutUrl: payme.sale_url,
       currency: payme.currency,
       paymentMethod: payme.sale_payment_method,
       payMeSaleCode: payme.payme_sale_code,
