@@ -6,7 +6,6 @@ export const ACCEPTED_DOCUMENT_FORMATS = [
   "jpg",
   "jpeg",
   "png",
-  "heic",
   "docx",
 ] as const
 
