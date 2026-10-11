@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/button"
 import { CardContent } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
-import { ACCEPTED_DOCUMENT_FORMATS } from "@/shared/document/document-formats"
 import { DOCUMENT_STATUS } from "@/shared/session/fax-session-status"
 import type {
   FaxDocumentErrorCode,
@@ -80,9 +79,6 @@ export function DocumentStep({
         <input
           id="fax-document"
           type="file"
-          accept={ACCEPTED_DOCUMENT_FORMATS.map(
-            (format) => `.${format}`
-          ).join(",")}
           disabled={isBusy}
           className="peer sr-only"
           onChange={(event) => {
@@ -122,6 +118,7 @@ export function DocumentStep({
             <span
               dir={displayedName ? "ltr" : undefined}
               title={displayedName}
+              data-clarity-mask={displayedName ? "true" : undefined}
               className="max-w-xl truncate text-base font-semibold"
             >
               {displayedName ?? "לחצו כדי לבחור מסמך או תמונה"}

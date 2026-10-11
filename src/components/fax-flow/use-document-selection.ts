@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 
+import { trackUnsupportedDocumentSelection } from "@/lib/clarity"
 import {
   ACCEPTED_DOCUMENT_FORMATS,
   getDocumentExtension,
@@ -40,6 +41,9 @@ export function useDocumentSelection({
         status: "invalid",
         message: "סוג הקובץ אינו נתמך. בדקו את רשימת הקבצים הנתמכים.",
       })
+      // Both the picker and drag-and-drop use this validation. Send the filename
+      // to Clarity, but never upload the rejected file's contents.
+      trackUnsupportedDocumentSelection(nextFile.name)
       return
     }
 
