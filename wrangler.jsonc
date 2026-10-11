@@ -206,7 +206,8 @@
         ],
       },
       "vars": {
-        "CLOUDCONVERT_BASE_URL": "https://api.sandbox.cloudconvert.com/v2",
+        // Live conversion accepts arbitrary test files and consumes real credits.
+        "CLOUDCONVERT_BASE_URL": "https://api.cloudconvert.com/v2",
         "CLOUDCONVERT_WEBHOOK_URL": "https://fax-direct-dev.shmigelsky.workers.dev/api/webhooks/cloudconvert",
         "PAYME_BASE_URL": "https://sandbox.payme.io/api",
         "PAYME_CALLBACK_URL": "https://fax-direct-dev.shmigelsky.workers.dev/api/webhooks/payment",
