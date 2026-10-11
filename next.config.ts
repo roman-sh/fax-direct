@@ -1,6 +1,12 @@
 import type { NextConfig } from "next"
 
-const nextConfig: NextConfig = {/* config options here */}
+const nextConfig: NextConfig = {
+  experimental: {
+    // Persist compiler work in .next between deployment builds. This opt-in
+    // build cache is experimental and does not change runtime data caching.
+    turbopackFileSystemCacheForBuild: true,
+  },
+}
 
 export default nextConfig
 

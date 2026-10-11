@@ -4,6 +4,25 @@ type ClarityApi = {
 }
 
 /**
+ * Records a click requesting a payment method other than Bit.
+ *
+ * @returns Nothing; only the event name is sent, with no customer or payment
+ * details. Unavailable or failing analytics never prevent the notice opening.
+ */
+export function trackOtherPaymentMethodRequest(): void {
+  if (typeof window === "undefined") return
+
+  const clarity = (window as Window & { clarity?: ClarityApi }).clarity
+  if (!clarity) return
+
+  try {
+    clarity("event", "other_payment_method_requested")
+  } catch {
+    // Analytics must not prevent the payment-method notice from opening.
+  }
+}
+
+/**
  * Records an unsupported file selection with its filename.
  * Only metadata is sent to Clarity, never file contents. The event identifies
  * the selection attempt; the filename tag applies to the recording's session.

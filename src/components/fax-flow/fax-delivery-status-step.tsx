@@ -11,6 +11,7 @@ import {
   RotateCcw,
 } from "lucide-react"
 
+import { DocumentDetails } from "@/components/fax-flow/document-details"
 import {
   createFaxMessageFormatters,
   formatFaxSnapshotMessage,
@@ -161,20 +162,22 @@ export function FaxDeliveryStatusStep({
             </h3>
           </div>
 
-          <dl className="flex flex-col gap-3">
-            <SummaryRow label="מסמך" value={fileSummary} ltr />
-            <SummaryRow label="מספר פקס" value={recipientSummary} ltr />
-            {/* Page counts are hidden when nothing was transmitted: "0 / 2"
-                beside a failure adds no information. They stay for a partial
-                transmission, where how much arrived is the whole point. */}
-            {!isFailed || (fax?.pagesSent ?? 0) > 0 ? (
-              <FaxPageProgress
-                fax={fax}
-                pageCount={pageCount}
-                tone={presentation.tone}
-              />
-            ) : null}
-          </dl>
+          {/* A failure with no transmitted pages hides the page row. Partial
+              transmission retains the count and bar so the user can see how
+              much was sent; shared presentation never changes this rule. */}
+          <DocumentDetails
+            fileSummary={fileSummary}
+            recipientSummary={recipientSummary}
+            pageDetails={
+              !isFailed || (fax?.pagesSent ?? 0) > 0 ? (
+                <FaxPageProgress
+                  fax={fax}
+                  pageCount={pageCount}
+                  tone={presentation.tone}
+                />
+              ) : null
+            }
+          />
         </div>
 
         <FaxActivityLog entries={entries} />
@@ -506,15 +509,10 @@ function FaxPageProgress({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex min-w-0 items-baseline gap-3 text-sm">
-        <dt className="shrink-0 text-muted-foreground">עמודים</dt>
-        <span
-          aria-hidden="true"
-          className="flex-1 border-b border-dotted border-border"
-        />
-        <dd dir="ltr" className="font-medium tabular-nums">
+      <div className="text-sm">
+        <bdi dir="ltr" className="font-medium tabular-nums">
           {pagesSent} / {pagesTotal > 0 ? pagesTotal : "—"}
-        </dd>
+        </bdi>
       </div>
       <div
         role="progressbar"
@@ -625,33 +623,6 @@ function FaxActivityLog({ entries }: { entries: FaxActivityEntry[] }) {
           )
         })}
       </ol>
-    </div>
-  )
-}
-
-function SummaryRow({
-  label,
-  value,
-  ltr = false,
-}: {
-  label: string
-  value: string
-  ltr?: boolean
-}) {
-  return (
-    <div className="flex min-w-0 items-baseline gap-3 text-sm">
-      <dt className="shrink-0 text-muted-foreground">{label}</dt>
-      <span
-        aria-hidden="true"
-        className="flex-1 border-b border-dotted border-border"
-      />
-      <dd
-        dir={ltr ? "ltr" : undefined}
-        title={value}
-        className="max-w-72 truncate font-medium"
-      >
-        {value}
-      </dd>
     </div>
   )
 }

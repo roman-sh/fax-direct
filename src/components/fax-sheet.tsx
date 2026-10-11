@@ -152,8 +152,12 @@ function HydratedFaxFlow({
     maxFileBytes,
   })
 
-  // The upload request returns as soon as durable preparation starts. Keep the
-  // document card open until the WebSocket publishes its final state.
+  // Wait for this upload's HTTP acknowledgement before inspecting the session.
+  // While a replacement is uploading, the session can still contain the old
+  // document's `ready` state; it must not advance the new upload to card 2.
+  // Preparation may already have finished over the socket by the time the
+  // request returns, so inspect the latest status rather than requiring the UI
+  // to have rendered the intermediate `processing` state.
   useEffect(() => {
     if (!isAwaitingDocument) {
       return
@@ -179,13 +183,40 @@ function HydratedFaxFlow({
     (recipient.trim() || "מספר הנמען")
   const pageCount = file ? null : readyDocument?.pageCount ?? null
 
-  // The button owns only the instant before D0 publishes a payment state.
+  // Local request state owns only the instant before the DO publishes payment.
   // Once a session payment arrives, WebSocket state becomes authoritative.
   useEffect(() => {
     if (session.payment) {
       payment.reset()
     }
   }, [session.payment, payment.reset])
+
+  // Collapsed cards remain mounted, so checkout creation belongs to the real
+  // flow, not PaymentStep. Open only a ready, unpaid summary with no saved
+  // payment; restored pending checkouts are reused and failures need an
+  // explicit retry rather than an automatic request loop.
+  useEffect(() => {
+    if (
+      activeStep === 3 &&
+      !isDeliveryPhase &&
+      readyDocument &&
+      session.recipient &&
+      session.quote &&
+      !session.payment &&
+      payment.state.status === "idle"
+    ) {
+      void payment.start()
+    }
+  }, [
+    activeStep,
+    isDeliveryPhase,
+    readyDocument,
+    session.recipient,
+    session.quote,
+    session.payment,
+    payment.state.status,
+    payment.start,
+  ])
 
   function handleFileSelection(nextFile: File | null) {
     setIsAwaitingDocument(false)
@@ -212,7 +243,7 @@ function HydratedFaxFlow({
     // applying the earlier HTTP snapshot could overwrite a faster final event.
     const needsSessionBootstrap = session.document === null
 
-    setIsAwaitingDocument(true)
+    setIsAwaitingDocument(false)
     const updatedSession = await documentUpload.upload(file)
 
     if (!updatedSession) {
@@ -227,6 +258,8 @@ function HydratedFaxFlow({
     if (updatedSession.document?.status === DOCUMENT_STATUS.ready) {
       setIsAwaitingDocument(false)
       setActiveStep(2)
+    } else {
+      setIsAwaitingDocument(true)
     }
   }
 
@@ -317,6 +350,7 @@ function HydratedFaxFlow({
         <FlowCard
           step={3}
           activeStep={activeStep}
+          growWithContent={!isDeliveryPhase || isAwaitingResend}
           title={
             isDeliveryPhase && !isAwaitingResend
               ? "סטטוס השליחה"

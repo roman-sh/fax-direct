@@ -1,11 +1,13 @@
-import { ArrowRight, CheckCircle2, Lock, Send } from "lucide-react"
+import { ArrowRight, Send } from "lucide-react"
 
+import { BitPayment } from "@/components/fax-flow/bit-payment"
 import { CardHeading } from "@/components/fax-flow/flow-card"
+import { PaymentSummary } from "@/components/fax-flow/payment-summary"
 import type { PaymentStartState } from "@/components/fax-flow/use-payment"
 import { Button } from "@/components/ui/button"
 import { CardContent } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
-import { formatFaxQuote } from "@/lib/format-fax-quote"
+import { cn } from "@/lib/utils"
 import type {
   FaxSessionPayment,
   FaxSessionQuote,
@@ -19,12 +21,7 @@ type PaymentStepProps = {
   payment: FaxSessionPayment | null
   paymentStart: PaymentStartState
   quote: FaxSessionQuote | null
-  /**
-   * A session that already paid and has no delivery is being resent after a
-   * failure was answered by editing the document or the number. The summary is
-   * the same review it was the first time; only the commitment differs, so the
-   * button sends instead of charging.
-   */
+  /** Paid sessions edited after a failed delivery send again without charging. */
   isResend: boolean
   isSending: boolean
   sendError: string | null
@@ -33,6 +30,7 @@ type PaymentStepProps = {
   onSend: () => void
 }
 
+/** Composes the country-neutral summary with the current market's checkout. */
 export function PaymentStep({
   fileSummary,
   recipientSummary,
@@ -54,123 +52,77 @@ export function PaymentStep({
   const isFailed = payment?.status === PAYMENT_STATUS.failed
   const checkoutUrl = isPending ? payment.checkoutUrl : null
   const isWaiting = isStarting || isInitiated || (isPending && !checkoutUrl)
+  const paymentError =
+    paymentStart.status === "error" ? paymentStart.message : null
 
   return (
     <>
       <CardHeading
-        title="אישור ותשלום"
-        descriptionTone={isFailed ? "destructive" : "muted"}
+        title={isResend ? "אישור ושליחה חוזרת" : "אישור ותשלום"}
         description={
-          isPaid
-            ? "התשלום התקבל."
-            : checkoutUrl
-              ? "השלימו את התשלום בחלון המאובטח."
-              : isWaiting
-                ? "פותחים את התשלום."
-                : isFailed
-                  ? "התשלום לא הושלם. אפשר לנסות שוב."
-                  : "עברו על הפרטים לפני פתיחת התשלום."
+          isResend
+            ? "בדקו את הפרטים לפני שליחה חוזרת. אין צורך בתשלום נוסף."
+            : "בדקו את פרטי השליחה והשלימו את התשלום בביט."
         }
       />
-      {checkoutUrl ? (
-        <CardContent className="flex min-h-0 flex-1 justify-center overflow-hidden p-4 sm:p-6">
-          <iframe
-            src={checkoutUrl}
-            title="תשלום באמצעות Bit"
-            allow="payment"
-            className="h-full w-full max-w-96 rounded-lg border-0 bg-white"
+      <CardContent className="@container/payment flex min-h-0 flex-1 flex-col gap-3 p-4 sm:p-5">
+        <div
+          className={cn(
+            "grid items-stretch gap-4",
+            !isResend &&
+              "mx-auto w-full max-w-80 @[42rem]/payment:max-w-none @[42rem]/payment:grid-cols-[minmax(0,1fr)_20rem] @[42rem]/payment:gap-x-6 @[42rem]/payment:gap-y-3"
+          )}
+        >
+          <PaymentSummary
+            fileSummary={fileSummary}
+            recipientSummary={recipientSummary}
+            pageCount={pageCount}
+            quote={quote}
+            isPaid={isPaid || isResend}
           />
-        </CardContent>
-      ) : (
-        <CardContent className="flex min-h-0 flex-1 flex-col p-7">
-          <dl className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-4">
-            <SummaryRow label="מסמך" value={fileSummary} ltr />
-            <SummaryRow label="מספר פקס" value={recipientSummary} ltr />
-            <SummaryRow
-              label="עמודים"
-              value={pageCount === null ? "—" : String(pageCount)}
+          {!isResend ? (
+            <BitPayment
+              checkoutUrl={checkoutUrl}
+              isPaid={isPaid}
+              isFailed={isFailed}
+              error={paymentError}
+              canRetry={!!quote && !isWaiting}
+              onRetry={onStartPayment}
             />
-            {/* A resend is already paid for, so quoting a price again would read
-                as a second charge. The line states what was settled instead. */}
-            <div className="mt-1 flex items-baseline gap-3 border-t border-border pt-4">
-              <dt className="font-medium">
-                {isResend ? "התשלום" : "סה״כ לתשלום"}
-              </dt>
-              <span
-                aria-hidden="true"
-                className="flex-1 border-b border-dotted border-border"
-              />
-              {isResend ? (
-                <dd className="flex items-center gap-2 text-base font-semibold text-success">
-                  <CheckCircle2 className="size-5" />
-                  שולם
-                </dd>
-              ) : (
-                <dd dir="ltr" className="text-2xl font-bold tabular-nums">
-                  {formatFaxQuote(quote)}
-                </dd>
-              )}
-            </div>
-          </dl>
+          ) : null}
+        </div>
 
-          <div className="flex items-end justify-between gap-4">
-            <Button
-              type="button"
-              variant="ghost"
-              size="lg"
-              disabled={isWaiting}
-              onClick={onBack}
-            >
-              <ArrowRight data-icon="inline-start" />
-              חזרה
-            </Button>
+        <div className="mt-auto flex items-end justify-between gap-4">
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={isWaiting || isSending}
+            onClick={onBack}
+          >
+            <ArrowRight data-icon="inline-start" />
+            חזרה
+          </Button>
+          {isResend ? (
             <div className="flex flex-col items-center gap-2">
-              {isResend ? (
-                <Button
-                  type="button"
-                  size="lg"
-                  disabled={isSending}
-                  onClick={onSend}
-                  className="min-w-40"
-                >
-                  {isSending ? (
-                    <>
-                      <Spinner data-icon="inline-start" />
-                      שולחים…
-                    </>
-                  ) : (
-                    <>
-                      שליחת הפקס
-                      <Send data-icon="inline-end" />
-                    </>
-                  )}
-                </Button>
-              ) : isPaid ? (
-                <div className="flex min-w-40 items-center justify-center gap-2 text-base font-semibold text-success">
-                  <CheckCircle2 className="size-5" />
-                  התשלום התקבל
-                </div>
-              ) : (
-                <Button
-                  type="button"
-                  size="lg"
-                  disabled={!quote || isWaiting}
-                  onClick={onStartPayment}
-                  className="min-w-40"
-                >
-                  {isWaiting ? (
-                    <>
-                      <Spinner data-icon="inline-start" />
-                      פותחים את התשלום…
-                    </>
-                  ) : (
-                    <>
-                      תשלום {formatFaxQuote(quote)}
-                      <Lock data-icon="inline-end" />
-                    </>
-                  )}
-                </Button>
-              )}
+              <Button
+                type="button"
+                size="lg"
+                disabled={isSending}
+                onClick={onSend}
+                className="min-w-40"
+              >
+                {isSending ? (
+                  <>
+                    <Spinner data-icon="inline-start" />
+                    שולחים…
+                  </>
+                ) : (
+                  <>
+                    שליחת הפקס
+                    <Send data-icon="inline-end" />
+                  </>
+                )}
+              </Button>
               {sendError ? (
                 <p
                   role="alert"
@@ -179,45 +131,10 @@ export function PaymentStep({
                   {sendError}
                 </p>
               ) : null}
-              {paymentStart.status === "error" ? (
-                <span
-                  role="alert"
-                  className="max-w-64 text-center text-[0.7rem] text-destructive"
-                >
-                  {paymentStart.message}
-                </span>
-              ) : null}
             </div>
-          </div>
-        </CardContent>
-      )}
+          ) : null}
+        </div>
+      </CardContent>
     </>
-  )
-}
-
-function SummaryRow({
-  label,
-  value,
-  ltr = false,
-}: {
-  label: string
-  value: string
-  ltr?: boolean
-}) {
-  return (
-    <div className="flex min-w-0 items-baseline gap-3 text-sm">
-      <dt className="shrink-0 text-muted-foreground">{label}</dt>
-      <span
-        aria-hidden="true"
-        className="flex-1 border-b border-dotted border-border"
-      />
-      <dd
-        dir={ltr ? "ltr" : undefined}
-        title={value}
-        className="max-w-72 truncate font-medium"
-      >
-        {value}
-      </dd>
-    </div>
   )
 }

@@ -21,6 +21,8 @@ type FlowCardProps = {
   onOpen: (step: FaxStep) => void
   /** Prevents reopening a completed step, e.g. while a paid fax is sending. */
   locked?: boolean
+  /** Lets active content determine height while retaining the stack's minimum. */
+  growWithContent?: boolean
 }
 
 /**
@@ -60,10 +62,12 @@ type FlowCardProps = {
  * that same open card plus the two strips it now sits between, so the body
  * keeps the room it has in the horizontal layout instead of surrendering it to
  * the strips. Changing any figure above means recomputing the `min-[499px]`
- * variants here and in the collapsed heights below.
+ * variants here and in the collapsed heights below. An active card marked
+ * `data-grow` opts into content height; the same dimensions become minimums
+ * so checkout can grow without an internal scrollbar in either layout.
  */
 export const FLOW_STACK_CLASS =
-  "flex h-[37.5rem] w-full flex-col items-stretch min-[499px]:h-[31rem] min-[499px]:flex-row min-[499px]:items-start lg:h-[27rem]"
+  "flex h-[var(--flow-stack-height)] w-full flex-col items-stretch [--flow-stack-height:37.5rem] min-[499px]:flex-row min-[499px]:items-start min-[499px]:[--flow-stack-height:31rem] lg:[--flow-stack-height:27rem] has-[>[data-grow=true]]:h-auto has-[>[data-grow=true]]:min-h-[var(--flow-stack-height)]"
 
 /**
  * Presents one stage of the fax flow. The active card expands while completed
@@ -83,12 +87,18 @@ export function FlowCard({
   children,
   onOpen,
   locked = false,
+  growWithContent = false,
 }: FlowCardProps) {
   const isActive = step === activeStep
+  const isGrowing = isActive && growWithContent
   const isComplete = step < activeStep
   const state = isActive ? "active" : isComplete ? "complete" : "future"
   const cardStyle = {
-    flexBasis: isActive ? "0rem" : "var(--flow-card-collapsed)",
+    flexBasis: isGrowing
+      ? "auto"
+      : isActive
+        ? "0rem"
+        : "var(--flow-card-collapsed)",
     flexGrow: isActive ? 1 : 0,
     // Keep the closest card above more distant cards as the stack changes.
     zIndex: 30 - Math.abs(step - activeStep),
@@ -97,6 +107,7 @@ export function FlowCard({
   return (
     <Card
       data-state={state}
+      data-grow={isGrowing ? "true" : undefined}
       style={cardStyle}
       className={cn(
         "relative min-h-0 min-w-0 gap-0 overflow-hidden py-0 transition-[flex-basis,flex-grow,transform,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
@@ -106,7 +117,9 @@ export function FlowCard({
         // screens can spare more, but only in the horizontal layout, where the
         // measurement is width taken from the open card rather than height.
         "[--flow-card-collapsed:3.25rem] md:[--flow-card-collapsed:5rem]",
-        "flex ring-1 ring-foreground/12 min-[499px]:h-full",
+        "flex ring-1 ring-foreground/12 min-[499px]:self-stretch",
+        isGrowing &&
+          "shrink-0 min-h-[calc(var(--flow-stack-height)-2*var(--flow-card-collapsed)+1.5rem)] min-[499px]:shrink min-[499px]:min-h-[var(--flow-stack-height)]",
         // Each card is tucked under the one before it by the same amount on
         // either axis, so the strips read as a stack rather than as a list.
         // The depth offsets do not carry over: across a row they are the stack
@@ -122,7 +135,8 @@ export function FlowCard({
     >
       <div
         className={cn(
-          "absolute inset-0 flex flex-col transition-opacity duration-150",
+          "flex flex-col transition-opacity duration-150",
+          isGrowing ? "relative flex-1" : "absolute inset-0",
           isActive
             ? "pointer-events-auto opacity-100 delay-150"
             : "pointer-events-none opacity-0"
@@ -206,9 +220,8 @@ export function CardHeading({
   /** `destructive` carries a failure message in place of the usual blurb. */
   descriptionTone?: "muted" | "destructive"
   /**
-   * Trailing-edge controls. The card body is a fixed-height box that cannot
-   * scroll, so terminal-state actions live here rather than below the content,
-   * where they would compete with it for a height that does not exist.
+   * Trailing-edge controls. Status cards retain a fixed-height body, so their
+   * terminal-state actions live here rather than competing for space below it.
    */
   actions?: ReactNode
 }) {

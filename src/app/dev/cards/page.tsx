@@ -9,6 +9,7 @@ import { DocumentStep } from "@/components/fax-flow/document-step"
 import { FlowCard, type FaxStep } from "@/components/fax-flow/flow-card"
 import { PaymentStep } from "@/components/fax-flow/payment-step"
 import { RecipientStep } from "@/components/fax-flow/recipient-step"
+import type { PaymentStartState } from "@/components/fax-flow/use-payment"
 import { HowItWorks } from "@/components/how-it-works"
 import { formatFaxQuote } from "@/lib/format-fax-quote"
 import type {
@@ -66,10 +67,18 @@ export default function CardDeckPreview() {
       </PreviewCase>
 
       <PreviewCase
-        label="step 3 — payment summary"
-        note="Both inputs collapsed; the card asks for money."
+        label="step 3 — summary and Bit checkout"
+        note="Summary stays visible beside or above checkout. Click the other-methods link below the QR to review its availability notice. The local QR stand-in makes no payment requests; PayMe's actual QR and mobile layout need a real checkout."
       >
-        <Deck initialStep={3} hasDocument hasRecipient />
+        <Deck
+          initialStep={3}
+          hasDocument
+          hasRecipient
+          payment={{
+            status: "pending",
+            checkoutUrl: "/dev/cards/bit-checkout",
+          }}
+        />
       </PreviewCase>
 
       <PreviewCase
@@ -86,13 +95,28 @@ export default function CardDeckPreview() {
 
       <PreviewCase
         label="step 3 — payment failed"
-        note="Checkout creation failed; the same Pay button remains available."
+        note="A failed sale shows an explicit retry action rather than reopening automatically."
       >
         <Deck
           initialStep={3}
           hasDocument
           hasRecipient
           payment={{ status: "failed", checkoutUrl: null }}
+        />
+      </PreviewCase>
+
+      <PreviewCase
+        label="step 3 — payment request failed"
+        note="The local request failed before a server payment state arrived. Retry stays available without an automatic request loop."
+      >
+        <Deck
+          initialStep={3}
+          hasDocument
+          hasRecipient
+          paymentStart={{
+            status: "error",
+            message: "לא הצלחנו לפתוח את התשלום. נסו שוב.",
+          }}
         />
       </PreviewCase>
 
@@ -118,6 +142,7 @@ function Deck({
   hasDocument,
   hasRecipient,
   payment = null,
+  paymentStart = { status: "idle" },
   isResend = false,
   locked = false,
 }: {
@@ -125,6 +150,7 @@ function Deck({
   hasDocument: boolean
   hasRecipient: boolean
   payment?: FaxSessionPayment | null
+  paymentStart?: PaymentStartState
   isResend?: boolean
   locked?: boolean
 }) {
@@ -176,6 +202,7 @@ function Deck({
       <FlowCard
         step={3}
         activeStep={activeStep}
+        growWithContent
         title={isResend ? "שליחה חוזרת" : "תשלום ושליחה"}
         summary={isResend ? "מוכן לשליחה" : formatFaxQuote(QUOTE)}
         icon={
@@ -194,7 +221,7 @@ function Deck({
           payment={
             isResend ? { status: "paid", checkoutUrl: null } : payment
           }
-          paymentStart={{ status: "idle" }}
+          paymentStart={paymentStart}
           quote={QUOTE}
           isResend={isResend}
           isSending={false}

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 
 export type PaymentStartState =
   | { status: "idle" }
@@ -15,8 +15,13 @@ type ErrorResponse = {
 export function usePayment() {
   const [state, setState] =
     useState<PaymentStartState>({ status: "idle" })
+  const isRequestRunning = useRef(false)
 
-  async function start(): Promise<void> {
+  const start = useCallback(async (): Promise<void> => {
+    // Automatic opening and a repeated click may share one render's state.
+    // Claim the request synchronously, before React publishes `starting`.
+    if (isRequestRunning.current) return
+    isRequestRunning.current = true
     setState({ status: "starting" })
 
     try {
@@ -41,8 +46,10 @@ export function usePayment() {
             ? error.message
             : "לא הצלחנו לפתוח את התשלום. נסו שוב.",
       })
+    } finally {
+      isRequestRunning.current = false
     }
-  }
+  }, [])
 
   const reset = useCallback(() => {
     setState({ status: "idle" })
