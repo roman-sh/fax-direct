@@ -63,6 +63,7 @@ export function DocumentPreview({
             <PreviewContent
               documentName={documentName}
               previewPdfUrl={previewPdfUrl}
+              onOpenInNewTab={() => setIsOpen(false)}
             />
           )}
         </Dialog.Popup>
@@ -72,7 +73,11 @@ export function DocumentPreview({
 }
 
 /** Loads access on demand; the browser itself owns PDF loading and rendering. */
-function PreviewContent({ documentName, previewPdfUrl }: DocumentPreviewProps) {
+function PreviewContent({
+  documentName,
+  previewPdfUrl,
+  onOpenInNewTab,
+}: DocumentPreviewProps & { onOpenInNewTab: () => void }) {
   const [state, setState] = useState<PreviewState>({ status: "loading" })
   const [attempt, setAttempt] = useState(0)
 
@@ -139,6 +144,7 @@ function PreviewContent({ documentName, previewPdfUrl }: DocumentPreviewProps) {
               href={state.documentUrl}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={onOpenInNewTab}
               aria-label="פתיחה בלשונית חדשה"
               title="פתיחה בלשונית חדשה"
               data-clarity-mask="true"
