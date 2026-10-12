@@ -52,10 +52,10 @@ export function DocumentPreview({
         תצוגה מקדימה
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/40" />
+        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm" />
         <Dialog.Popup
           dir="rtl"
-          className="fixed top-1/2 left-1/2 z-50 flex h-dvh w-full max-w-6xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden bg-card shadow-xl outline-none sm:h-[92dvh] sm:w-[calc(100vw-2rem)] sm:rounded-2xl"
+          className="fixed top-1/2 left-1/2 z-50 flex h-dvh w-full max-w-6xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden bg-card/90 backdrop-blur-md outline-none sm:h-[92dvh] sm:w-[calc(100vw-2rem)] sm:rounded-[6px] sm:shadow-[0_24px_80px_-20px_rgba(0,0,0,0.35)] sm:ring-1 sm:ring-black/10"
         >
           {/* Mount only while open: close aborts an unfinished URL request
               and reopening starts with no old PDF or expired URL in view. */}
@@ -126,7 +126,7 @@ function PreviewContent({
 
   return (
     <>
-      <header className="@container/preview-header flex shrink-0 items-center justify-between gap-3 border-b border-border p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-4">
+      <header className="@container/preview-header flex shrink-0 items-center justify-between gap-3 border-b border-border/50 bg-muted/20 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-5">
         <div className="min-w-0 flex-1">
           <Dialog.Title className="truncate text-base font-semibold">
             תצוגה מקדימה
@@ -148,7 +148,7 @@ function PreviewContent({
               aria-label="פתיחה בלשונית חדשה"
               title="פתיחה בלשונית חדשה"
               data-clarity-mask="true"
-              className="inline-flex size-11 shrink-0 items-center justify-center gap-2 rounded-full border border-border bg-card text-sm text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40 @[32rem]/preview-header:w-auto @[32rem]/preview-header:px-3"
+              className="inline-flex size-11 shrink-0 items-center justify-center gap-2 rounded-lg text-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40 @[32rem]/preview-header:w-auto @[32rem]/preview-header:px-3"
             >
               <ExternalLink className="size-5" aria-hidden="true" />
               <span className="hidden whitespace-nowrap @[32rem]/preview-header:inline">
@@ -159,7 +159,7 @@ function PreviewContent({
           <Dialog.Close
             type="button"
             aria-label="סגירת התצוגה המקדימה"
-            className="flex size-11 shrink-0 items-center justify-center rounded-full border border-border bg-card text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
+            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-foreground transition-colors hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
           >
             <X className="size-6" strokeWidth={2.5} aria-hidden="true" />
           </Dialog.Close>
