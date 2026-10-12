@@ -31,6 +31,9 @@ const QUOTE: FaxSessionQuote = {
   currency: "ILS",
 }
 
+// Public stand-in only: the UI examples must not request a real session PDF.
+const PREVIEW_PDF_URL = "https://cdn.simplepdf.com/simple-pdf/assets/sample.pdf"
+
 /**
  * The three-card stack at each position in the flow. Every card is rendered,
  * so the collapsed strips can be judged alongside the open one — the part the
@@ -68,7 +71,7 @@ export default function CardDeckPreview() {
 
       <PreviewCase
         label="step 3 — summary and Bit checkout"
-        note="Summary stays visible beside or above checkout. Click the other-methods link below the QR to review its availability notice. The local QR stand-in makes no payment requests; PayMe's actual QR and mobile layout need a real checkout."
+        note="Summary stays visible beside or above checkout. Preview opens a public sample PDF, not a session document. The other-methods link shows its availability notice. The local QR stand-in makes no payment requests; PayMe's actual layout needs a real checkout."
       >
         <Deck
           initialStep={3}
@@ -218,6 +221,7 @@ function Deck({
           fileSummary={DOCUMENT.originalName}
           recipientSummary="077-4448706"
           pageCount={DOCUMENT.pageCount}
+          previewPdfUrl={PREVIEW_PDF_URL}
           payment={
             isResend ? { status: "paid", checkoutUrl: null } : payment
           }

@@ -18,6 +18,8 @@ type PaymentStepProps = {
   fileSummary: string
   recipientSummary: string
   pageCount: number | null
+  /** Public sample for /dev/cards; the real flow leaves this unset. */
+  previewPdfUrl?: string
   payment: FaxSessionPayment | null
   paymentStart: PaymentStartState
   quote: FaxSessionQuote | null
@@ -35,6 +37,7 @@ export function PaymentStep({
   fileSummary,
   recipientSummary,
   pageCount,
+  previewPdfUrl,
   payment,
   paymentStart,
   quote,
@@ -77,6 +80,7 @@ export function PaymentStep({
             fileSummary={fileSummary}
             recipientSummary={recipientSummary}
             pageCount={pageCount}
+            previewPdfUrl={previewPdfUrl}
             quote={quote}
             isPaid={isPaid || isResend}
           />

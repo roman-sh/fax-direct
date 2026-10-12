@@ -168,6 +168,36 @@ only, so a schema change needs `npm run db:d1:migrate:remote` as a separate
 step; shipping code that writes a column the database lacks fails at the
 Workflow step that stores the transmission.
 
+### Prepared PDF preview
+
+The summary's Preview button opens our modal with the browser's native PDF
+viewer through `<embed type="application/pdf">`, without an external viewer
+service. A visible separate-tab link provides a fallback for browsers that do
+not embed PDFs well; controls and mobile support depend on the browser.
+Only opening it requests `POST /api/session/document/preview`; mounting the
+payment card makes no preview request. The endpoint uses the existing signed
+browser cookie, checks the current document is a ready PDF and still exists in
+R2, then returns a signed read URL valid for one hour from issuance. It reuses
+the conversion URL signer, which creates both GET and PUT URLs, but returns no
+write URL or R2 credentials to the client. Responses use `Cache-Control:
+no-store`. Closing aborts an unfinished request; reopening requests a fresh URL.
+
+The prepared PDF is the object used for fax delivery, including conversion
+output for images and DOCX. A signed URL grants anyone holding it temporary
+read access to that object; it is not tied to the browser cookie after issuance.
+The URL does not extend R2 retention: deletion makes the PDF unavailable before
+the URL expires. Replacing the document under the same R2 key also changes what
+that URL reads.
+
+The browser loads the PDF directly from R2. Preview does not write changes back
+to the stored fax document, even if a native viewer offers local editing or
+download controls. The separate SimplePDF editing link in the upload card is
+unchanged.
+
+`/dev/cards` opens a public sample PDF to review the modal without a session;
+the sample does not represent the fabricated document metadata shown in the
+summary.
+
 ### Reading production logs
 
 `wrangler tail` streams what is happening now and keeps nothing, so it is only

@@ -1,4 +1,4 @@
-/** Creates temporary R2 access for one document conversion job. */
+/** Signs operation-specific, temporary access to private R2 documents. */
 import { AwsClient } from "aws4fetch"
 
 const URL_LIFETIME_SECONDS = 60 * 60
@@ -16,9 +16,13 @@ export type R2DocumentUrls = {
 }
 
 /**
- * Signs one GET for CloudConvert's input and one PUT for its PDF output.
- * Both URLs address the session's existing R2 key. CloudConvert receives
- * temporary access to that object, not our secret key or a public bucket URL.
+ * Signs GET and PUT access to the session's existing R2 object.
+ * CloudConvert uses both URLs for input and PDF output; preview uses only the
+ * read URL. Recipients get temporary object access, not our signing secret.
+ *
+ * @param objectKey - Session document key used for both input and PDF output.
+ * @param config - R2 endpoint details and server-only signing credentials.
+ * @returns Read and write URLs, each valid for one hour.
  */
 export async function createR2DocumentUrls(
   objectKey: string,

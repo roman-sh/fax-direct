@@ -1,6 +1,7 @@
 "use client"
 
 import { DocumentDetails } from "@/components/fax-flow/document-details"
+import { DocumentPreview } from "@/components/fax-flow/document-preview"
 import { formatFaxQuote } from "@/lib/format-fax-quote"
 import type { FaxSessionQuote } from "@/shared/session/fax-session.types"
 
@@ -10,14 +11,17 @@ type PaymentSummaryProps = {
   pageCount: number | null
   quote: FaxSessionQuote | null
   isPaid: boolean
+  /** Public sample for UI examples; normal sessions request their prepared PDF. */
+  previewPdfUrl?: string
 }
 
 /**
  * Displays delivery details independently of the market's payment method.
  *
- * @param props - Document, recipient, page count, quote and settled-payment state.
- * @returns Three aligned icon rows and a payment line. The preview link is a
- * visual placeholder only; paid sessions show `שולם` instead of another price.
+ * @param props - Document, recipient, page count, quote, settled-payment state
+ * and optional public PDF for UI examples.
+ * @returns Shared icon rows, a working preview modal and a payment line;
+ * paid sessions show `שולם` instead of another price.
  */
 export function PaymentSummary({
   fileSummary,
@@ -25,6 +29,7 @@ export function PaymentSummary({
   pageCount,
   quote,
   isPaid,
+  previewPdfUrl,
 }: PaymentSummaryProps) {
   return (
     <section
@@ -41,14 +46,10 @@ export function PaymentSummary({
                 {pageCount === 1 ? "עמוד אחד" : `${pageCount} עמודים`}
               </span>
               <span aria-hidden="true" className="text-muted-foreground">·</span>
-              {/* Design placeholder: prevent navigation until a real preview is wired. */}
-              <a
-                href="#"
-                onClick={(event) => event.preventDefault()}
-                className="text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-brand focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
-              >
-                תצוגה מקדימה
-              </a>
+              <DocumentPreview
+                documentName={fileSummary}
+                previewPdfUrl={previewPdfUrl}
+              />
             </div>
           ) : null
         }
