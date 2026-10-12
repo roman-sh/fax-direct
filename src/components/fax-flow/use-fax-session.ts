@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import ReconnectingWebSocket from "partysocket/ws"
 
 import type { FaxSessionEvent } from "@/shared/session/fax-session-event"
@@ -23,6 +23,8 @@ export function useFaxSession() {
   // mutations produce a session too, but they prove only that this tab can
   // reach the server, which is not what a liveness signal is for.
   const [beat, setBeat] = useState(0)
+  const webSocketRef = useRef<ReconnectingWebSocket | null>(null)
+  const [documentGeneration, setDocumentGeneration] = useState(0)
   const shouldConnect =
     state.status === "ready" && state.session.document !== null
 
@@ -81,8 +83,13 @@ export function useFaxSession() {
     const webSocket = new ReconnectingWebSocket(
       `${protocol}//${window.location.host}/api/session/events`
     )
+    webSocketRef.current = webSocket
 
     webSocket.addEventListener("message", (event) => {
+      if (webSocketRef.current !== webSocket) {
+        return
+      }
+
       try {
         const message = JSON.parse(String(event.data)) as FaxSessionEvent
 
@@ -96,12 +103,33 @@ export function useFaxSession() {
     })
 
     return () => {
+      if (webSocketRef.current === webSocket) {
+        webSocketRef.current = null
+      }
       webSocket.close(1000, "Session view closed")
     }
-  }, [shouldConnect])
+  }, [shouldConnect, documentGeneration])
 
   const update = useCallback((session: FaxSessionData) => {
     setState({ status: "ready", session })
+  }, [])
+
+  /**
+   * Replaces the browser snapshot after the server accepts a document upload.
+   *
+   * @param session - Accepted upload's session returned by the upload endpoint.
+   * @returns Nothing. Publishes that snapshot and reconnects the status stream
+   * to receive the current document, including validation that already finished.
+   */
+  const acceptDocumentUpload = useCallback((session: FaxSessionData) => {
+    // Retire the old listener immediately, before React commits the new state.
+    // Queued events from that connection must not restore the previous document.
+    const previousSocket = webSocketRef.current
+    webSocketRef.current = null
+    previousSocket?.close(1000, "Document replaced")
+
+    setState({ status: "ready", session })
+    setDocumentGeneration((generation) => generation + 1)
   }, [])
 
   /**
@@ -141,6 +169,7 @@ export function useFaxSession() {
   }, [])
 
   return {
+    acceptDocumentUpload,
     beat,
     load,
     startNew,
