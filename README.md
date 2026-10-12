@@ -21,15 +21,16 @@ and status-mapping rules.
    stores the PDF in private R2, and saves its metadata in the session.
 4. The recipient endpoint validates and normalizes the Israeli fax number,
    then stores the server-owned quote.
-5. The payment endpoint starts one PayMe creation Workflow identified by the
+5. The payment endpoint starts one payment Workflow identified by the
    session ID.
 6. The Workflow loads the server-owned quote and market settings, creates the
    PayMe sale, validates its response, and persists the hosted checkout in D1.
 7. The Workflow publishes the checkout and payment state through the session
    Durable Object. Its WebSocket snapshot opens the Bit checkout and restores
    the same state after a browser refresh.
-8. PayMe's form webhook validates a completed sale, marks D1 and the session
-   paid, broadcasts the transition to the browser, and starts fax delivery.
+8. A successful PayMe form webhook sends an event to the waiting payment
+   Workflow. It marks D1 and the session paid, broadcasts the transition to
+   the browser, and starts fax delivery.
 9. The Workflow loads the PDF from R2, submits it to InterFAX, records the
    transaction in D1, and starts the global polling loop.
 10. Every 10 seconds, the polling coordinator batches active InterFAX
@@ -61,26 +62,27 @@ The PayMe integration currently follows this flow:
 6. D1 inserts the sale when no payment exists, replaces a `failed` payment, or
    retains the existing row when it is already `pending` or `paid`. The
    retained row is the application's authoritative payment.
-7. The Workflow creates one reconciliation Workflow identified by the PayMe
-   sale ID, then publishes the checkout URL and `pending` state through the
-   session Durable Object and its existing WebSocket.
+7. The Workflow publishes the checkout URL and `pending` state through the
+   session Durable Object and its existing WebSocket, then waits for a
+   `payment-completed` event.
 8. The browser displays the Bit checkout. Refreshing restores the same URL from
    the Durable Object's session state.
-9. A valid PayMe webhook, the customer's browser return, or restoration of a
-   pending browser session wakes the reconciliation Workflow. Abandoned sales
-   remain dormant instead of producing periodic PayMe API traffic.
-10. Every wake queries PayMe's `get-sales` endpoint instead of trusting the
-    triggering request. A pending result changes nothing and returns to the
-    durable wait.
-11. A paid result updates D1 and the session Durable Object, replaces the
-    checkout with delivery status through WebSocket, and schedules the
+9. Only a webhook with `notify_type=sale-complete` and `payme_status=success`
+   sends that event to the existing Workflow using `transaction_id` as the
+   session ID. An early event is buffered until the Workflow reaches its wait.
+   Unsuccessful notifications are acknowledged without changing payment state.
+10. The event resumes the Workflow, which updates D1 and the session Durable
+    Object to paid, replaces checkout with delivery status through WebSocket,
+    and schedules the
     fax-delivery Workflow.
-12. A failed result updates only the matching current sale, clears its unusable
-    checkout, and lets the customer restart the Payment Workflow with a fresh
-    PayMe sale.
+11. PayMe's hosted checkout owns QR refresh and payment-attempt recovery. An
+    unsuccessful attempt does not replace the sale or hide its iframe. The
+    separate retry path for checkout-creation errors remains available when
+    no usable checkout URL was obtained.
 
-Webhook signature verification is still pending PayMe's canonical signing
-instructions.
+Payment confirmation trusts the successful webhook without signature
+authentication or a PayMe API readback. Browser returns and session reloads
+only restore the UI; they do not confirm payment or wake the Workflow.
 
 ## Architecture
 
@@ -92,8 +94,7 @@ instructions.
 | Workers KV | Editable Israel market limits and pricing without redeployment |
 | R2 | Private, temporary PDF storage with a 24-hour lifecycle rule |
 | `FaxSession` Durable Object | Per-session SQLite state and live WebSocket snapshots |
-| `PaymentWorkflow` | Durable PayMe sale creation, persistence, and browser-state publication |
-| `PaymentReconciliationWorkflow` | Authoritative PayMe status checks triggered by webhook, browser return, or timeout |
+| `PaymentWorkflow` | Durable sale creation, persistence, webhook wait, paid-state publication, and delivery kickoff |
 | `FaxDeliveryWorkflow` | Durable paid-fax orchestration through InterFAX submission |
 | D1 | Authoritative PayMe sale records and globally queryable InterFAX transactions |
 | `FaxPollingCoordinator` Durable Object | Owns the single ten-second polling alarm |
@@ -296,9 +297,10 @@ problems from the Cloudflare transport path.
 - WebSocket loss does not stop paid backend work; reconnecting restores the
   latest Durable Object snapshot.
 
-PayMe callbacks currently validate their form shape, successful notification
-state, and stored session identity. Cryptographic signature verification must
-be added before production payment traffic is accepted.
+PayMe callbacks parse the form's notification type, success status, and session
+routing field. They are not authenticated, and the reported payment is not
+verified against PayMe's API. Only an existing payment Workflow is signaled;
+already-paid sessions acknowledge duplicate notifications without another event.
 
 The first release intentionally treats an InterFAX submission error as failed.
 Searching InterFAX by the session reference to reconcile an ambiguous timeout

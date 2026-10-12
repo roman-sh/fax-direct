@@ -1,9 +1,10 @@
 /**
- * Owns the durable payment-creation sequence.
+ * Owns sale creation, webhook-driven payment confirmation, and delivery kickoff.
  *
  * The endpoint establishes one instance per browser session. Durable steps
  * load the server-owned checkout inputs, create the hosted PayMe sale, and
- * persist its provider details before they are published to the browser.
+ * persist its provider details before they are published to the browser, then
+ * wait for a successful webhook before marking the session paid and sending.
  */
 import {
   WorkflowEntrypoint,
@@ -13,12 +14,13 @@ import {
 import currency from "currency.js"
 
 import { getMarketConfig } from "@/server/config/market-config.service"
+import { scheduleFaxDelivery } from "@/server/fax/fax-delivery.service"
 import {
   PayMeService,
   type GeneratePayMeSaleInput,
   type GeneratePayMeSaleResult,
 } from "@/server/payment/payme.service"
-import type { PaymentReconciliationWorkflowParams } from "@/server/payment/payment-reconciliation.workflow"
+import { PAYMENT_COMPLETED_EVENT } from "@/server/payment/payment.constants"
 import { PaymentRepository } from "@/server/payment/payment.repository"
 import { PAYMENT_STATUS } from "@/shared/session/fax-session-status"
 
@@ -26,7 +28,7 @@ export type PaymentWorkflowParams = {
   sessionId: string
 }
 
-/** Receives one durable payment-creation run for a browser session. */
+/** Runs one durable payment lifecycle for a browser session. */
 export class PaymentWorkflow extends WorkflowEntrypoint<
   CloudflareEnv,
   PaymentWorkflowParams
@@ -108,22 +110,6 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
         currency: sale.currency,
         paymentMethod: sale.paymentMethod,
       })
-
-      return null
-    })
-
-    await step.do("start-payment-reconciliation", async () => {
-      await this.env.PAYMENT_RECONCILIATION_WORKFLOW.createBatch([
-        {
-          id: sale.payMeSaleId,
-          params: {
-            payMeSaleId: sale.payMeSaleId,
-            sessionId,
-          } satisfies PaymentReconciliationWorkflowParams,
-        },
-      ])
-
-      return null
     })
 
     // Expose the checkout only after its PayMe sale is durably stored in D1.
@@ -131,11 +117,26 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
       await this.env.FAX_SESSIONS
         .getByName(sessionId)
         .setCheckout(sale.checkoutUrl)
-
-      return null
     })
 
-    // The validated sale remains inspectable as Workflow output.
+    await step.waitForEvent("wait-for-payment-completed", {
+      // Default timeout: 24 hours from this wait; expiry stops delivery.
+      type: PAYMENT_COMPLETED_EVENT,
+    })
+
+    await step.do("mark-payment-paid", async () => {
+      await new PaymentRepository(this.env.APP_DATABASE).markPaid(sessionId)
+    })
+
+    await step.do("publish-payment-paid", async () => {
+      await this.env.FAX_SESSIONS.getByName(sessionId).confirmPayment()
+    })
+
+    await step.do("start-fax-delivery", async () => {
+      await scheduleFaxDelivery(this.env, sessionId)
+    })
+
+    // The created sale remains inspectable as Workflow output after payment.
     return sale
   }
 }

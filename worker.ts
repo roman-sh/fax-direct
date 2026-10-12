@@ -10,7 +10,6 @@ export { FaxPollingCoordinator } from "./src/server/fax/fax-polling-coordinator.
 export { FaxDeliveryWorkflow } from "./src/server/fax/fax-delivery.workflow"
 export { DocumentPreparationWorkflow } from "./src/server/document/document-preparation.workflow"
 export { PaymentWorkflow } from "./src/server/payment/payment.workflow"
-export { PaymentReconciliationWorkflow } from "./src/server/payment/payment-reconciliation.workflow"
 
 /**
  * This custom Worker is the public entry point for the entire application.

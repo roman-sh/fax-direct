@@ -8,7 +8,7 @@ import { Spinner } from "@/components/ui/spinner"
  * Keeps PayMe's browser return useful in both checkout contexts.
  *
  * A desktop checkout returns inside its iframe, where the existing session
- * WebSocket will remove this view as soon as reconciliation confirms payment.
+ * WebSocket will remove this view once the webhook-driven Workflow marks paid.
  * Bit may instead open the return URL as a top-level mobile tab; that tab goes
  * back to the homepage and resumes the same cookie-backed session.
  */

@@ -2,12 +2,12 @@ import "server-only"
 
 import { getCloudflareContext } from "@opennextjs/cloudflare"
 
-import { PAYMENT_STATUS_CHANGED_EVENT } from "@/server/payment/payment-reconciliation.constants"
+import { PAYMENT_COMPLETED_EVENT } from "@/server/payment/payment.constants"
 import { PaymentRepository } from "@/server/payment/payment.repository"
 import type { PaymentWorkflowParams } from "@/server/payment/payment.workflow"
 import { PAYMENT_STATUS } from "@/shared/session/fax-session-status"
 
-/** Creates or restarts the session's durable payment-creation Workflow. */
+/** Creates or restarts the session's durable payment Workflow. */
 export async function startFaxPayment(
   sessionId: string
 ): Promise<void> {
@@ -69,11 +69,13 @@ export async function startFaxPayment(
 }
 
 /**
- * Wakes the current PayMe sale's reconciliation Workflow. Webhook, browser
- * return, and session-restoration signals are hints only; the Workflow queries
- * PayMe for the actual state.
+ * Delivers a successful webhook to the session's existing payment Workflow.
+ *
+ * @param sessionId - Fax session ID echoed in PayMe's transaction_id field.
+ * @returns Resolves when the event is accepted, or payment is already recorded.
+ * @throws If the existing Workflow cannot receive the event, allowing PayMe retry.
  */
-export async function signalPaymentReconciliation(
+export async function signalPaymentCompleted(
   sessionId: string
 ): Promise<void> {
   const { env } = getCloudflareContext()
@@ -81,21 +83,17 @@ export async function signalPaymentReconciliation(
     env.APP_DATABASE
   ).findBySessionId(sessionId)
 
-  if (!payment) {
-    throw new Error(`Payment session ${sessionId} was not found.`)
-  }
-
-  // A repeated callback needs no work after reconciliation has finished.
-  if (payment.status !== PAYMENT_STATUS.pending) {
+  // Repeated callbacks need no work after the durable paid step completes.
+  if (payment?.status === PAYMENT_STATUS.paid) {
     return
   }
 
-  const workflow = await env.PAYMENT_RECONCILIATION_WORKFLOW.get(
-    payment.payMeSaleId
-  )
+  // The Workflow exists before PayMe is contacted. An early webhook can arrive
+  // before D1 persistence or the wait step; Cloudflare buffers its event.
+  const workflow = await env.PAYMENT_WORKFLOW.get(sessionId)
 
   await workflow.sendEvent({
-    type: PAYMENT_STATUS_CHANGED_EVENT,
+    type: PAYMENT_COMPLETED_EVENT,
     payload: null,
   })
 }

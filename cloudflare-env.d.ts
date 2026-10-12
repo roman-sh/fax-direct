@@ -30,7 +30,6 @@ interface __BaseEnv_CloudflareEnv {
 	DOCUMENT_PREPARATION_WORKFLOW: Workflow<Parameters<import("./worker").DocumentPreparationWorkflow['run']>[0]['payload']>;
 	FAX_DELIVERY_WORKFLOW: Workflow<Parameters<import("./worker").FaxDeliveryWorkflow['run']>[0]['payload']>;
 	PAYMENT_WORKFLOW: Workflow<Parameters<import("./worker").PaymentWorkflow['run']>[0]['payload']>;
-	PAYMENT_RECONCILIATION_WORKFLOW: Workflow<Parameters<import("./worker").PaymentReconciliationWorkflow['run']>[0]['payload']>;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {
@@ -59,7 +58,6 @@ declare namespace Cloudflare {
 		DOCUMENT_PREPARATION_WORKFLOW: Workflow<Parameters<import("./worker").DocumentPreparationWorkflow['run']>[0]['payload']>;
 		FAX_DELIVERY_WORKFLOW: Workflow<Parameters<import("./worker").FaxDeliveryWorkflow['run']>[0]['payload']>;
 		PAYMENT_WORKFLOW: Workflow<Parameters<import("./worker").PaymentWorkflow['run']>[0]['payload']>;
-		PAYMENT_RECONCILIATION_WORKFLOW: Workflow<Parameters<import("./worker").PaymentReconciliationWorkflow['run']>[0]['payload']>;
 	}
 	interface Env extends __BaseEnv_CloudflareEnv {}
 }
