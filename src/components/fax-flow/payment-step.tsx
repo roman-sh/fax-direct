@@ -1,13 +1,11 @@
-import { ArrowRight, Send } from "lucide-react"
+import { ArrowRight, Lock, Send } from "lucide-react"
 
-import { BitPayment } from "@/components/fax-flow/bit-payment"
 import { CardHeading } from "@/components/fax-flow/flow-card"
 import { PaymentSummary } from "@/components/fax-flow/payment-summary"
 import type { PaymentStartState } from "@/components/fax-flow/use-payment"
 import { Button } from "@/components/ui/button"
 import { CardContent } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
-import { cn } from "@/lib/utils"
 import type {
   FaxSessionPayment,
   FaxSessionQuote,
@@ -28,11 +26,12 @@ type PaymentStepProps = {
   isSending: boolean
   sendError: string | null
   onBack: () => void
-  onStartPayment: () => void
+  /** Unset for the UI-only pass; checkout will be connected separately. */
+  onStartPayment?: () => void
   onSend: () => void
 }
 
-/** Composes the country-neutral summary with the current market's checkout. */
+/** Presents the summary and payment action without embedding provider checkout. */
 export function PaymentStep({
   fileSummary,
   recipientSummary,
@@ -50,13 +49,15 @@ export function PaymentStep({
 }: PaymentStepProps) {
   const isInitiated = payment?.status === PAYMENT_STATUS.initiated
   const isStarting = paymentStart.status === "starting"
-  const isPending = payment?.status === PAYMENT_STATUS.pending
   const isPaid = payment?.status === PAYMENT_STATUS.paid
   const isFailed = payment?.status === PAYMENT_STATUS.failed
-  const checkoutUrl = isPending ? payment.checkoutUrl : null
-  const isWaiting = isStarting || isInitiated || (isPending && !checkoutUrl)
+  const isWaiting = isStarting || isInitiated
   const paymentError =
-    paymentStart.status === "error" ? paymentStart.message : null
+    paymentStart.status === "error"
+      ? paymentStart.message
+      : isFailed
+        ? "לא הצלחנו לפתוח את התשלום. נסו שוב."
+        : null
 
   return (
     <>
@@ -65,17 +66,11 @@ export function PaymentStep({
         description={
           isResend
             ? "בדקו את הפרטים לפני שליחה חוזרת. אין צורך בתשלום נוסף."
-            : "בדקו את פרטי השליחה והשלימו את התשלום בביט."
+            : "בדקו את פרטי השליחה לפני התשלום."
         }
       />
-      <CardContent className="@container/payment flex min-h-0 flex-1 flex-col gap-3 p-4 sm:p-5">
-        <div
-          className={cn(
-            "grid items-stretch gap-4",
-            !isResend &&
-              "mx-auto w-full max-w-80 @[42rem]/payment:max-w-none @[42rem]/payment:grid-cols-[minmax(0,1fr)_20rem] @[42rem]/payment:gap-x-6 @[42rem]/payment:gap-y-3"
-          )}
-        >
+      <CardContent className="flex min-h-0 flex-1 flex-col gap-5 p-7">
+        <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center">
           <PaymentSummary
             fileSummary={fileSummary}
             recipientSummary={recipientSummary}
@@ -84,30 +79,22 @@ export function PaymentStep({
             quote={quote}
             isPaid={isPaid || isResend}
           />
-          {!isResend ? (
-            <BitPayment
-              checkoutUrl={checkoutUrl}
-              isPaid={isPaid}
-              isFailed={isFailed}
-              error={paymentError}
-              canRetry={!!quote && !isWaiting}
-              onRetry={onStartPayment}
-            />
-          ) : null}
         </div>
 
-        <div className="mt-auto flex items-end justify-between gap-4">
+        <div className="mt-auto flex flex-wrap items-start justify-between gap-4">
           <Button
             type="button"
             variant="ghost"
+            size="lg"
             disabled={isWaiting || isSending}
             onClick={onBack}
+            className="h-11"
           >
             <ArrowRight data-icon="inline-start" />
             חזרה
           </Button>
           {isResend ? (
-            <div className="flex flex-col items-center gap-2">
+            <div className="ms-auto flex max-w-full flex-col items-center gap-2">
               <Button
                 type="button"
                 size="lg"
@@ -133,6 +120,40 @@ export function PaymentStep({
                   className="max-w-64 text-center text-sm text-destructive"
                 >
                   {sendError}
+                </p>
+              ) : null}
+            </div>
+          ) : !isPaid ? (
+            <div className="ms-auto flex min-w-0 max-w-full flex-col items-center gap-2">
+              <Button
+                type="button"
+                size="lg"
+                disabled={!quote || isWaiting}
+                onClick={onStartPayment}
+                className="h-11 min-w-40"
+              >
+                {isWaiting ? (
+                  <>
+                    <Spinner data-icon="inline-start" />
+                    פותחים תשלום…
+                  </>
+                ) : (
+                  <>
+                    תשלום ושליחה
+                    <Send data-icon="inline-end" />
+                  </>
+                )}
+              </Button>
+              <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+                <Lock className="size-3" aria-hidden="true" />
+                תשלום מאובטח באמצעות PayMe
+              </p>
+              {paymentError ? (
+                <p
+                  role="alert"
+                  className="max-w-64 text-center text-sm text-destructive"
+                >
+                  {paymentError}
                 </p>
               ) : null}
             </div>

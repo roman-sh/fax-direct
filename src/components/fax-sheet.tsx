@@ -17,7 +17,6 @@ import { useDocumentSelection } from "@/components/fax-flow/use-document-selecti
 import { useDocumentUpload } from "@/components/fax-flow/use-document-upload"
 import { useFaxRetry } from "@/components/fax-flow/use-fax-retry"
 import { useFaxSession } from "@/components/fax-flow/use-fax-session"
-import { usePayment } from "@/components/fax-flow/use-payment"
 import { useRecipientSave } from "@/components/fax-flow/use-recipient-save"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -155,7 +154,6 @@ function HydratedFaxFlow({
     readyDocument ? (session.recipient?.displayValue ?? "") : ""
   )
   const documentUpload = useDocumentUpload()
-  const payment = usePayment()
   const recipientSave = useRecipientSave()
   const faxRetry = useFaxRetry()
   const { file, selection, selectFile } = useDocumentSelection({
@@ -188,41 +186,6 @@ function HydratedFaxFlow({
     session.recipient?.displayValue ??
     (recipient.trim() || "מספר הנמען")
   const pageCount = readyDocument?.pageCount ?? null
-
-  // Local request state owns only the instant before the DO publishes payment.
-  // Once a session payment arrives, WebSocket state becomes authoritative.
-  useEffect(() => {
-    if (session.payment) {
-      payment.reset()
-    }
-  }, [session.payment, payment.reset])
-
-  // Collapsed cards remain mounted, so checkout creation belongs to the real
-  // flow, not PaymentStep. Open only a ready, unpaid summary with no saved
-  // payment; restored pending checkouts are reused and failures need an
-  // explicit retry rather than an automatic request loop.
-  useEffect(() => {
-    if (
-      activeStep === 3 &&
-      !isDeliveryPhase &&
-      readyDocument &&
-      session.recipient &&
-      quote &&
-      !session.payment &&
-      payment.state.status === "idle"
-    ) {
-      void payment.start()
-    }
-  }, [
-    activeStep,
-    isDeliveryPhase,
-    readyDocument,
-    session.recipient,
-    quote,
-    session.payment,
-    payment.state.status,
-    payment.start,
-  ])
 
   function handleFileSelection(nextFile: File | null) {
     if (isDeliveryLocked) {
@@ -316,14 +279,6 @@ function HydratedFaxFlow({
       onSessionChange(updatedSession)
       setActiveStep(3)
     }
-  }
-
-  async function handleStartPayment() {
-    if (!readyDocument || !quote) {
-      return
-    }
-
-    await payment.start()
   }
 
   async function handleFaxRetry() {
@@ -437,7 +392,7 @@ function HydratedFaxFlow({
               }
               pageCount={pageCount}
               payment={session.payment}
-              paymentStart={payment.state}
+              paymentStart={{ status: "idle" }}
               quote={quote}
               isResend={isAwaitingResend}
               isSending={faxRetry.state.status === "starting"}
@@ -447,7 +402,6 @@ function HydratedFaxFlow({
                   : null
               }
               onBack={() => handleOpenStep(2)}
-              onStartPayment={handleStartPayment}
               onSend={() => void handleFaxRetry()}
             />
           )}

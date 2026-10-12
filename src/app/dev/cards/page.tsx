@@ -70,35 +70,27 @@ export default function CardDeckPreview() {
       </PreviewCase>
 
       <PreviewCase
-        label="step 3 — summary and Bit checkout"
-        note="Summary stays visible beside or above checkout. Preview opens a public sample PDF, not a session document. The other-methods link shows its availability notice. The local QR stand-in makes no payment requests; PayMe's actual layout needs a real checkout."
+        label="step 3 — summary and payment button"
+        note="Summary, PDF preview, and an unconnected payment action. No checkout is created or embedded."
+      >
+        <Deck initialStep={3} hasDocument hasRecipient />
+      </PreviewCase>
+
+      <PreviewCase
+        label="step 3 — payment button loading"
+        note="Presentation of the future checkout-loading state only; no payment request is made."
       >
         <Deck
           initialStep={3}
           hasDocument
           hasRecipient
-          payment={{
-            status: "pending",
-            checkoutUrl: "/dev/cards/bit-checkout",
-          }}
+          paymentStart={{ status: "starting" }}
         />
       </PreviewCase>
 
       <PreviewCase
-        label="step 3 — payment initiated"
-        note="The Workflow is creating the hosted checkout; this state survives refreshes."
-      >
-        <Deck
-          initialStep={3}
-          hasDocument
-          hasRecipient
-          payment={{ status: "initiated", checkoutUrl: null }}
-        />
-      </PreviewCase>
-
-      <PreviewCase
-        label="step 3 — payment failed"
-        note="A failed sale shows an explicit retry action rather than reopening automatically."
+        label="step 3 — checkout creation failed"
+        note="Creation failure leaves the same payment button available with an inline error."
       >
         <Deck
           initialStep={3}
@@ -110,7 +102,7 @@ export default function CardDeckPreview() {
 
       <PreviewCase
         label="step 3 — payment request failed"
-        note="The local request failed before a server payment state arrived. Retry stays available without an automatic request loop."
+        note="Presentation of a request error below the payment action; no request is made."
       >
         <Deck
           initialStep={3}
@@ -231,7 +223,6 @@ function Deck({
           isSending={false}
           sendError={null}
           onBack={() => setActiveStep(2)}
-          onStartPayment={() => {}}
           onSend={() => {}}
         />
       </FlowCard>
