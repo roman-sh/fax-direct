@@ -17,8 +17,8 @@ export async function startFaxPayment(
   ).findBySessionId(sessionId)
 
   switch (payment?.status) {
-    // The frontend normally hides the Pay button for an existing checkout or
-    // completed payment. Repeated requests are also safe on the server.
+    // The browser reuses pending checkout URLs and hides payment once paid.
+    // Repeated creation requests must not replace either stored sale.
     case PAYMENT_STATUS.pending:
     case PAYMENT_STATUS.paid:
       return

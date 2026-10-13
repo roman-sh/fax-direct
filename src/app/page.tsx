@@ -12,17 +12,17 @@ export const dynamic = "force-dynamic"
 const getHomepageMarketConfig = cache(() => getMarketConfig("IL"))
 
 const facts = [
-  "תשלום חד־פעמי בביט",
+  "תשלום חד־פעמי",
   "מעקב עד אישור המסירה",
   "המסמך נמחק אחרי השליחה",
 ]
 
 export function generateMetadata(): Metadata {
   return {
-    description: "שליחת פקס חד־פעמי ללא הרשמה, עם מעקב בזמן אמת עד אישור מסירה. תשלום בביט",
+    description: "שליחת פקס חד־פעמי ללא הרשמה, עם תשלום מאובטח ומעקב בזמן אמת עד אישור מסירה.",
     openGraph: {
       title: "שליחת פקס אונליין ללא הרשמה | Fax Direct",
-      description: "שליחת פקס חד־פעמי ללא הרשמה, עם מעקב בזמן אמת עד אישור מסירה. תשלום בביט",
+      description: "שליחת פקס חד־פעמי ללא הרשמה, עם תשלום מאובטח ומעקב בזמן אמת עד אישור מסירה.",
       locale: "he_IL",
       type: "website",
     },

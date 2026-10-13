@@ -78,7 +78,7 @@ export default function CardDeckPreview() {
 
       <PreviewCase
         label="step 3 — payment button loading"
-        note="Presentation of the future checkout-loading state only; no payment request is made."
+        note="Presentation of the checkout-loading state only; no payment request is made."
       >
         <Deck
           initialStep={3}

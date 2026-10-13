@@ -26,7 +26,7 @@ type PaymentStepProps = {
   isSending: boolean
   sendError: string | null
   onBack: () => void
-  /** Unset for the UI-only pass; checkout will be connected separately. */
+  /** UI previews omit this handler so they cannot create a real checkout. */
   onStartPayment?: () => void
   onSend: () => void
 }
@@ -55,7 +55,7 @@ export function PaymentStep({
   const paymentError =
     paymentStart.status === "error"
       ? paymentStart.message
-      : isFailed
+      : isFailed && !isWaiting
         ? "לא הצלחנו לפתוח את התשלום. נסו שוב."
         : null
 

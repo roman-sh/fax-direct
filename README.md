@@ -21,13 +21,14 @@ and status-mapping rules.
    stores the PDF in private R2, and saves its metadata in the session.
 4. The recipient endpoint validates and normalizes the Israeli fax number,
    then stores the server-owned quote.
-5. The payment endpoint starts one payment Workflow identified by the
-   session ID.
+5. Clicking "תשלום ושליחה" starts one payment Workflow identified by the
+   session ID; viewing the summary alone never creates a sale.
 6. The Workflow loads the server-owned quote and market settings, creates the
-   PayMe sale, validates its response, and persists the hosted checkout in D1.
+   multi-method PayMe sale, validates its response, adds generic buyer prefill,
+   and persists the hosted checkout in D1.
 7. The Workflow publishes the checkout and payment state through the session
-   Durable Object. Its WebSocket snapshot opens the Bit checkout and restores
-   the same state after a browser refresh.
+   Durable Object. The browser redirects to PayMe after the click once the
+   checkout URL arrives. Reloads restore the summary without auto-redirecting.
 8. A successful PayMe form webhook sends an event to the waiting payment
    Workflow. It marks D1 and the session paid, broadcasts the transition to
    the browser, and starts fax delivery.
@@ -48,7 +49,8 @@ inside the same paid session.
 
 The PayMe integration currently follows this flow:
 
-1. The customer presses Pay, and the browser sends `POST /api/session/payment`.
+1. The customer presses "תשלום ושליחה". A saved pending checkout is reused;
+   otherwise the browser sends `POST /api/session/payment`.
 2. The endpoint restores the signed browser session and calls
    `startFaxPayment()` with its session ID.
 3. `startFaxPayment()` reads the session's D1 payment state. `pending` or
@@ -56,29 +58,33 @@ The PayMe integration currently follows this flow:
    Payment Workflow, and no row creates or resumes that session's instance.
 4. The Workflow loads the session's server-owned quote and localized market
    configuration.
-5. A durable step gives `PayMeService.generateSale()` one 30-second attempt.
-   Failure is published to the session immediately; a later Pay request may
-   restart the errored Workflow.
+5. A durable step gives `PayMeService.generateSale()` one 30-second attempt,
+   requesting `sale_payment_method=multi`. PayMe shows the methods enabled for
+   the merchant. Failure is published to the session immediately; a later Pay
+   request may restart the errored Workflow.
 6. D1 inserts the sale when no payment exists, replaces a `failed` payment, or
    retains the existing row when it is already `pending` or `paid`. The
    retained row is the application's authoritative payment.
 7. The Workflow publishes the checkout URL and `pending` state through the
    session Durable Object and its existing WebSocket, then waits for a
    `payment-completed` event.
-8. The browser displays the Bit checkout. Refreshing restores the same URL from
-   the Durable Object's session state.
+8. The browser redirects to the hosted checkout only after a payment click.
+   Its URL prefills name "לקוח מזדמן", phone "0500000000", and email
+   "guest@fax.direct"; these are generic values, not collected customer data.
+   Returning or reloading restores the summary and allows another click to
+   resume the saved checkout without creating another sale.
 9. Only a webhook with `notify_type=sale-complete` and `payme_status=success`
    sends that event to the existing Workflow using `transaction_id` as the
    session ID. An early event is buffered until the Workflow reaches its wait.
    Unsuccessful notifications are acknowledged without changing payment state.
 10. The event resumes the Workflow, which updates D1 and the session Durable
-    Object to paid, replaces checkout with delivery status through WebSocket,
-    and schedules the
-    fax-delivery Workflow.
-11. PayMe's hosted checkout owns QR refresh and payment-attempt recovery. An
-    unsuccessful attempt does not replace the sale or hide its iframe. The
-    separate retry path for checkout-creation errors remains available when
-    no usable checkout URL was obtained.
+    Object to paid, publishes delivery status through WebSocket, and schedules
+    the fax-delivery Workflow. The return endpoint sends an uncached 303 to
+    the homepage, stripping PayMe's query parameters without rendering a UI
+    or loading JavaScript. The homepage restores the backend session state.
+11. PayMe's hosted checkout owns payment-attempt recovery. Unsuccessful
+    notifications do not replace the sale. The separate retry path for
+    checkout-creation errors remains available when no URL was obtained.
 
 Payment confirmation trusts the successful webhook without signature
 authentication or a PayMe API readback. Browser returns and session reloads

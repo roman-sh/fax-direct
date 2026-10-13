@@ -17,6 +17,7 @@ import { useDocumentSelection } from "@/components/fax-flow/use-document-selecti
 import { useDocumentUpload } from "@/components/fax-flow/use-document-upload"
 import { useFaxRetry } from "@/components/fax-flow/use-fax-retry"
 import { useFaxSession } from "@/components/fax-flow/use-fax-session"
+import { usePayment } from "@/components/fax-flow/use-payment"
 import { useRecipientSave } from "@/components/fax-flow/use-recipient-save"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -154,6 +155,10 @@ function HydratedFaxFlow({
     readyDocument ? (session.recipient?.displayValue ?? "") : ""
   )
   const documentUpload = useDocumentUpload()
+  const payment = usePayment(session.payment)
+  const isCreatingCheckout =
+    payment.state.status === "starting" ||
+    session.payment?.status === PAYMENT_STATUS.initiated
   const recipientSave = useRecipientSave()
   const faxRetry = useFaxRetry()
   const { file, selection, selectFile } = useDocumentSelection({
@@ -188,7 +193,7 @@ function HydratedFaxFlow({
   const pageCount = readyDocument?.pageCount ?? null
 
   function handleFileSelection(nextFile: File | null) {
-    if (isDeliveryLocked) {
+    if (isDeliveryLocked || isCreatingCheckout) {
       return
     }
 
@@ -200,7 +205,7 @@ function HydratedFaxFlow({
   }
 
   function handleOpenStep(step: FaxStep) {
-    if (isDeliveryLocked && step !== 3) {
+    if ((isDeliveryLocked || isCreatingCheckout) && step !== 3) {
       return
     }
 
@@ -281,6 +286,14 @@ function HydratedFaxFlow({
     }
   }
 
+  async function handleStartPayment() {
+    if (!readyDocument || !quote || isDeliveryPhase) {
+      return
+    }
+
+    await payment.start()
+  }
+
   async function handleFaxRetry() {
     if (!readyDocument) {
       return
@@ -306,7 +319,7 @@ function HydratedFaxFlow({
           summary={fileSummary}
           icon={<FileText className="size-4" />}
           onOpen={handleOpenStep}
-          locked={isDeliveryLocked}
+          locked={isDeliveryLocked || isCreatingCheckout}
         >
           <DocumentStep
             document={displayedDocument}
@@ -328,7 +341,7 @@ function HydratedFaxFlow({
           summary={recipientSummary}
           icon={<Phone className="size-4" />}
           onOpen={handleOpenStep}
-          locked={isDeliveryLocked}
+          locked={isDeliveryLocked || isCreatingCheckout}
         >
           <RecipientStep
             isActive={activeStep === 2}
@@ -392,7 +405,7 @@ function HydratedFaxFlow({
               }
               pageCount={pageCount}
               payment={session.payment}
-              paymentStart={{ status: "idle" }}
+              paymentStart={payment.state}
               quote={quote}
               isResend={isAwaitingResend}
               isSending={faxRetry.state.status === "starting"}
@@ -402,6 +415,7 @@ function HydratedFaxFlow({
                   : null
               }
               onBack={() => handleOpenStep(2)}
+              onStartPayment={handleStartPayment}
               onSend={() => void handleFaxRetry()}
             />
           )}
