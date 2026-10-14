@@ -90,7 +90,7 @@ Payment confirmation trusts the successful webhook without signature
 authentication or a PayMe API readback. Browser returns and session reloads
 only restore the UI; they do not confirm payment or wake the Workflow.
 
-### Google Ads attribution (capture only)
+### Google Ads attribution and payment reporting
 
 The browser reads `gclid` from the landing URL and sends it as optional
 `{ gclid }` JSON in `POST /api/session`. The ID is stored in the session's
@@ -100,10 +100,31 @@ Invalid JSON is handled by the session route's existing error response.
 
 Backend callers retrieve the ID through `FaxSession.getGclid()`. It is
 not included in HTTP session responses or WebSocket snapshots. Starting a new
-fax does not copy attribution. There is no conversion reporting or Google API
-request yet; payment values remain in the existing quote/payment records.
+fax does not copy attribution.
 The column is created for fresh sessions only; existing session databases are
 not migrated. No D1 migration is required.
+
+After the success webhook confirms payment and the payment Workflow starts fax
+delivery, a final durable step reports the conversion through Google's Data
+Manager API, using `google-auth-library` for service-account authentication.
+Sessions without `gclid` skip reporting. The request includes the
+checkpointed payment-event timestamp, the actual sale amount in ILS (not
+agorot), and the PayMe sale ID as `transactionId` for Google-side deduplication.
+No extra reporting table or migration is needed.
+
+Reporting uses the Workflow defaults: five retries with exponential backoff
+starting at ten seconds, and a ten-minute timeout per attempt.
+Exhausted retries are logged without changing payment or delivery status.
+`google_ads_conversion_accepted` records Google's request ID and field warnings;
+acceptance means ingestion, not confirmed attribution. The reporting step also
+retains that response for later diagnostics.
+
+`GOOGLE_ADS_CUSTOMER_ID` and `GOOGLE_ADS_CONVERSION_ACTION_ID` are non-secret
+Wrangler variables. `GOOGLE_ADS_SERVICE_ACCOUNT_JSON` must be a Worker secret
+containing the complete service-account JSON; the downloaded file is not
+imported or bundled. Upload it separately before using reporting. Each configured
+environment reports to the specified Google Ads account, including dev if given
+credentials and a real click ID; PayMe sandbox mode is not a Google Ads sandbox.
 
 ## Architecture
 
@@ -278,6 +299,7 @@ are stored through Wrangler. Current secret bindings include:
 - `INTERFAX_USERNAME`
 - `INTERFAX_PASSWORD`
 - `PAYME_SELLER_ID`
+- `GOOGLE_ADS_SERVICE_ACCOUNT_JSON`
 
 Cloudflare resource bindings are declared in `wrangler.jsonc`: KV, private R2,
 D1, both Durable Object classes, the payment Workflow, and the delivery

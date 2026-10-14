@@ -13,6 +13,7 @@ import {
 } from "cloudflare:workers"
 import currency from "currency.js"
 
+import { reportGoogleAdsConversion } from "@/server/analytics/google-ads.service"
 import { getMarketConfig } from "@/server/config/market-config.service"
 import { scheduleFaxDelivery } from "@/server/fax/fax-delivery.service"
 import {
@@ -119,10 +120,13 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
         .setCheckout(sale.checkoutUrl)
     })
 
-    await step.waitForEvent("wait-for-payment-completed", {
-      // Default timeout: 24 hours from this wait; expiry stops delivery.
-      type: PAYMENT_COMPLETED_EVENT,
-    })
+    const paymentCompleted = await step.waitForEvent(
+      "wait-for-payment-completed",
+      {
+        // Default timeout: 24 hours from this wait; expiry stops delivery.
+        type: PAYMENT_COMPLETED_EVENT,
+      }
+    )
 
     await step.do("mark-payment-paid", async () => {
       await new PaymentRepository(this.env.APP_DATABASE).markPaid(sessionId)
@@ -135,6 +139,31 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
     await step.do("start-fax-delivery", async () => {
       await scheduleFaxDelivery(this.env, sessionId)
     })
+
+    try {
+      await step.do("report-google-ads-conversion", async () => {
+        const gclid = await this.env.FAX_SESSIONS.getByName(sessionId).getGclid()
+        if (!gclid) return
+
+        const result = await reportGoogleAdsConversion(this.env, {
+          gclid,
+          transactionId: sale.payMeSaleId,
+          // The checkpointed event keeps the payment time identical on retries.
+          eventTimestamp: paymentCompleted.timestamp.toISOString(),
+          conversionValue: currency(sale.price, { fromCents: true }).value,
+          currency: sale.currency,
+        })
+
+        console.info("google_ads_conversion_accepted", {
+          saleId: sale.payMeSaleId,
+          ...result,
+        })
+        return result
+      })
+    } catch (error) {
+      // Delivery has already started; exhausted reporting retries must not fail it.
+      console.error("Could not report Google Ads conversion:", error)
+    }
 
     // The created sale remains inspectable as Workflow output after payment.
     return sale

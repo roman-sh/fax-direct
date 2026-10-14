@@ -69,6 +69,9 @@ interface CloudflareEnv
 		__BaseEnv_CloudflareEnv,
 		"FAX_SESSIONS" | "FAX_POLLING_COORDINATOR"
 	> {
+	GOOGLE_ADS_CUSTOMER_ID: string;
+	GOOGLE_ADS_CONVERSION_ACTION_ID: string;
+	GOOGLE_ADS_SERVICE_ACCOUNT_JSON: string;
 	FAX_SESSIONS: DurableObjectNamespace<import("./worker").FaxSession>;
 	FAX_POLLING_COORDINATOR: DurableObjectNamespace<import("./worker").FaxPollingCoordinator>;
 }

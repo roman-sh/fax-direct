@@ -58,3 +58,6 @@ next-env.d.ts
 # Cloudflare Workers Observability read token, for querying past logs.
 # See README, "Reading production logs".
 .cf-observability-token
+
+# Google Ads Keys
+fax-direct-bfb4afc86ec0.json

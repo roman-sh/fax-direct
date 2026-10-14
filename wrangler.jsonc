@@ -117,6 +117,8 @@
    * https://developers.cloudflare.com/workers/configuration/secrets/
    */
   "vars": {
+    "GOOGLE_ADS_CUSTOMER_ID": "4507897519",
+    "GOOGLE_ADS_CONVERSION_ACTION_ID": "7845607608",
     "CLOUDCONVERT_BASE_URL": "https://api.cloudconvert.com/v2",
     "R2_ACCOUNT_ID": "094b9620db11564b5864c0afaebae778",
     "R2_BUCKET_NAME": "fax-direct-documents",
@@ -196,6 +198,8 @@
         ],
       },
       "vars": {
+        "GOOGLE_ADS_CUSTOMER_ID": "4507897519",
+        "GOOGLE_ADS_CONVERSION_ACTION_ID": "7845607608",
         // Live conversion accepts arbitrary test files and consumes real credits.
         "CLOUDCONVERT_BASE_URL": "https://api.cloudconvert.com/v2",
         "CLOUDCONVERT_WEBHOOK_URL": "https://fax-direct-dev.shmigelsky.workers.dev/api/webhooks/cloudconvert",

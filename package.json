@@ -34,6 +34,7 @@
     "currency.js": "^2.0.4",
     "drizzle-orm": "^0.45.2",
     "file-type": "^22.1.1",
+    "google-auth-library": "^11.3.0",
     "intl-messageformat": "^11.2.13",
     "iron-session": "^8.0.4",
     "libphonenumber-js": "^1.13.9",
