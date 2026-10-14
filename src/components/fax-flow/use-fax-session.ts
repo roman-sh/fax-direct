@@ -34,6 +34,8 @@ export function useFaxSession() {
     try {
       const response = await fetch("/api/session", {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: sessionRequestBody(),
         signal,
       })
       const result = (await response.json()) as
@@ -176,4 +178,11 @@ export function useFaxSession() {
     state,
     update,
   }
+}
+
+/** Builds the create/restore session request body using gclid from the current URL. */
+function sessionRequestBody(): string {
+  const gclid = new URLSearchParams(window.location.search).get("gclid")
+
+  return JSON.stringify({ gclid })
 }

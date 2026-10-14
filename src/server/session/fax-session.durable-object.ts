@@ -105,6 +105,49 @@ export class FaxSession extends DurableObject<CloudflareEnv> {
     }
   }
 
+  /**
+   * Stores the Google click ID privately while the session is unpaid.
+   *
+   * @param gclid - Landing-page click ID; replaces a previous ID.
+   * @returns Nothing. Paid sessions are unchanged. Requests without an ID
+   * never call this, so reloads cannot erase the stored value.
+   */
+  async setGclid(gclid: string): Promise<void> {
+    this.db
+      .update(faxSessionTable)
+      .set({ gclid })
+      .where(
+        and(
+          eq(faxSessionTable.id, SESSION_ROW_ID),
+          or(
+            isNull(faxSessionTable.paymentStatus),
+            ne(faxSessionTable.paymentStatus, PAYMENT_STATUS.paid)
+          )
+        )
+      )
+      .run()
+  }
+
+  /**
+   * Reads the private Google click ID for backend conversion reporting.
+   *
+   * @returns The stored ID, or null for an unattributed session. The public
+   * getSession() response and WebSocket snapshots deliberately exclude it.
+   */
+  async getGclid(): Promise<string | null> {
+    const row = this.db
+      .select({ gclid: faxSessionTable.gclid })
+      .from(faxSessionTable)
+      .where(eq(faxSessionTable.id, SESSION_ROW_ID))
+      .get()
+
+    if (!row) {
+      throw new Error("Fax session row is missing.")
+    }
+
+    return row.gclid
+  }
+
   /** Accepts an authenticated browser connection routed by the custom Worker. */
   async fetch(request: Request): Promise<Response> {
     if (!isWebSocketUpgradeRequest(request)) {

@@ -7,9 +7,9 @@
  * without a database lookup.
  *
  * A new, expired, or tampered cookie receives a fresh code and an empty response
- * without activating a Durable Object. Existing cookies call getSession() to
- * restore state. This is a POST because it may set the cookie, and every
- * response is marked no-store to prevent session caching.
+ * without activating a Durable Object unless ad attribution must be saved.
+ * Existing cookies call getSession() to restore state. This is a POST because
+ * it may set the cookie, and every response is marked no-store.
  */
 import { getCloudflareContext } from "@opennextjs/cloudflare"
 
@@ -21,19 +21,29 @@ import {
 
 export const runtime = "nodejs"
 
-export async function POST(): Promise<Response> {
+type SessionRequestBody = {
+  gclid?: string | null
+}
+
+/** Optional `{ gclid }` input is stored privately and never returned. */
+export async function POST(request: Request): Promise<Response> {
   try {
+    const body = await request.json<SessionRequestBody>()
+    const gclid = body.gclid
     const browserSession = await getOrCreateFaxBrowserSession()
+
+    const { env } = getCloudflareContext()
+    const sessionObject = env.FAX_SESSIONS.getByName(browserSession.sessionId)
+
+    if (gclid) {
+      await sessionObject.setGclid(gclid)
+    }
 
     if (browserSession.created) {
       return sessionResponse(EMPTY_FAX_SESSION_DATA)
     }
 
-    const { env } = getCloudflareContext()
-    const namespace = env.FAX_SESSIONS
-    const session = await namespace
-      .getByName(browserSession.sessionId)
-      .getSession()
+    const session = await sessionObject.getSession()
 
     return sessionResponse(session)
   } catch (error) {

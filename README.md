@@ -90,6 +90,21 @@ Payment confirmation trusts the successful webhook without signature
 authentication or a PayMe API readback. Browser returns and session reloads
 only restore the UI; they do not confirm payment or wake the Workflow.
 
+### Google Ads attribution (capture only)
+
+The browser reads `gclid` from the landing URL and sends it as optional
+`{ gclid }` JSON in `POST /api/session`. The ID is stored in the session's
+private nullable `gclid` text column. A different click replaces the ID while
+unpaid. Missing click IDs never clear it, and paid sessions reject changes.
+Invalid JSON is handled by the session route's existing error response.
+
+Backend callers retrieve the ID through `FaxSession.getGclid()`. It is
+not included in HTTP session responses or WebSocket snapshots. Starting a new
+fax does not copy attribution. There is no conversion reporting or Google API
+request yet; payment values remain in the existing quote/payment records.
+The column is created for fresh sessions only; existing session databases are
+not migrated. No D1 migration is required.
+
 ## Architecture
 
 | Component | Responsibility |
@@ -109,7 +124,8 @@ only restore the UI; they do not confirm payment or wake the Workflow.
 
 The storage responsibilities are deliberately separate:
 
-- The session Durable Object contains only browser-facing facts.
+- The session Durable Object contains browser-facing facts and private Google
+  Ads attribution. Only the explicit public snapshot is sent to the browser.
 - D1 contains payment-provider records plus InterFAX transaction IDs and
   numeric fax state so global workflows and coordinators can query them.
 - R2 contains the PDF bytes; neither Workflow parameters nor Durable Object

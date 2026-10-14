@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS `fax_session` (
 	`quote_currency` text,
 	`payment_status` text,
 	`checkout_url` text,
+	`gclid` text,
 	`fax_status` text,
 	`fax_pages_sent` integer,
 	`fax_pages_submitted` integer,

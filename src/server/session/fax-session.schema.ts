@@ -50,6 +50,8 @@ export const faxSessionTable = sqliteTable(
       enum: PAYMENT_STATUS_VALUES,
     }),
     checkoutUrl: text("checkout_url"),
+    // Backend attribution is not part of getSession() or WebSocket snapshots.
+    gclid: text("gclid"),
     // This is our browser-facing lifecycle, not InterFAX's numeric status.
     faxStatus: text("fax_status", {
       enum: FAX_PROGRESS_STATUSES,
