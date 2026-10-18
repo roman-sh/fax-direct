@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { CreditCard, FileText, Phone, Send } from "lucide-react"
 
 import marketConfig from "../../../../config/market.il.json"
@@ -33,6 +34,24 @@ const QUOTE: FaxSessionQuote = {
 
 // Public stand-in only: the UI examples must not request a real session PDF.
 const PREVIEW_PDF_URL = "https://cdn.simplepdf.com/simple-pdf/assets/sample.pdf"
+
+// Inert checkout artwork: never loads PayMe or creates a payment.
+const PREVIEW_CHECKOUT_HTML = `<!doctype html>
+<html lang="he" dir="rtl">
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { display: grid; place-items: center; background: white; color: #252018; font: 14px system-ui; }
+  main { text-align: center; }
+  svg { display: block; width: 160px; height: 160px; margin: auto; }
+</style>
+<main>
+  <svg viewBox="0 0 24 24" aria-label="קוד לדוגמה בלבד" role="img" fill="none" stroke="currentColor" stroke-width="1.5">
+    <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v3h-3v4M14 20v1M20 20h1M6 6h1M17 6h1M6 17h1"/>
+  </svg>
+  <p>תצוגת הדגמה בלבד — ללא תשלום</p>
+</main>
+</html>`
 
 /**
  * The three-card stack at each position in the flow. Every card is rendered,
@@ -71,9 +90,21 @@ export default function CardDeckPreview() {
 
       <PreviewCase
         label="step 3 — summary and payment button"
-        note="Summary, PDF preview, and an unconnected payment action. No checkout is created or embedded."
+        note="Click the payment button to reveal an inert Bit checkout preview. No payment request is made."
       >
         <Deck initialStep={3} hasDocument hasRecipient />
+      </PreviewCase>
+
+      <PreviewCase
+        label="step 3 — Bit checkout inside the card"
+        note="The saved checkout replaces the payment button. The embedded content is a harmless example, not PayMe."
+      >
+        <Deck
+          initialStep={3}
+          hasDocument
+          hasRecipient
+          payment={{ status: "pending", checkoutUrl: "about:blank" }}
+        />
       </PreviewCase>
 
       <PreviewCase
@@ -150,6 +181,10 @@ function Deck({
   locked?: boolean
 }) {
   const [activeStep, setActiveStep] = useLocalStep(initialStep)
+  const [isPreviewCheckoutOpen, setIsPreviewCheckoutOpen] = useState(false)
+  const previewPayment: FaxSessionPayment | null = isPreviewCheckoutOpen
+    ? { status: "pending", checkoutUrl: "about:blank" }
+    : payment
 
   return (
     <>
@@ -214,8 +249,9 @@ function Deck({
           recipientSummary="077-4448706"
           pageCount={DOCUMENT.pageCount}
           previewPdfUrl={PREVIEW_PDF_URL}
+          previewCheckoutHtml={PREVIEW_CHECKOUT_HTML}
           payment={
-            isResend ? { status: "paid", checkoutUrl: null } : payment
+            isResend ? { status: "paid", checkoutUrl: null } : previewPayment
           }
           paymentStart={paymentStart}
           quote={QUOTE}
@@ -223,6 +259,7 @@ function Deck({
           isSending={false}
           sendError={null}
           onBack={() => setActiveStep(2)}
+          onStartPayment={() => setIsPreviewCheckoutOpen(true)}
           onSend={() => {}}
         />
       </FlowCard>

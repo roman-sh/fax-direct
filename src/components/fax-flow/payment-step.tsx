@@ -1,11 +1,13 @@
 import { ArrowRight, Lock, Send } from "lucide-react"
 
+import { BitPayment } from "@/components/fax-flow/bit-payment"
 import { CardHeading } from "@/components/fax-flow/flow-card"
 import { PaymentSummary } from "@/components/fax-flow/payment-summary"
 import type { PaymentStartState } from "@/components/fax-flow/use-payment"
 import { Button } from "@/components/ui/button"
 import { CardContent } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
+import { cn } from "@/lib/utils"
 import type {
   FaxSessionPayment,
   FaxSessionQuote,
@@ -18,6 +20,8 @@ type PaymentStepProps = {
   pageCount: number | null
   /** Public sample for /dev/cards; the real flow leaves this unset. */
   previewPdfUrl?: string
+  /** Inert checkout for /dev/cards; never creates a payment. */
+  previewCheckoutHtml?: string
   payment: FaxSessionPayment | null
   paymentStart: PaymentStartState
   quote: FaxSessionQuote | null
@@ -26,17 +30,18 @@ type PaymentStepProps = {
   isSending: boolean
   sendError: string | null
   onBack: () => void
-  /** UI previews omit this handler so they cannot create a real checkout. */
+  /** Creates checkout; UI previews supply a local-only handler. */
   onStartPayment?: () => void
   onSend: () => void
 }
 
-/** Presents the summary and payment action without embedding provider checkout. */
+/** Shows the payment button first, then embeds the created Bit checkout. */
 export function PaymentStep({
   fileSummary,
   recipientSummary,
   pageCount,
   previewPdfUrl,
+  previewCheckoutHtml,
   payment,
   paymentStart,
   quote,
@@ -51,7 +56,11 @@ export function PaymentStep({
   const isStarting = paymentStart.status === "starting"
   const isPaid = payment?.status === PAYMENT_STATUS.paid
   const isFailed = payment?.status === PAYMENT_STATUS.failed
-  const isWaiting = isStarting || isInitiated
+  const checkoutUrl =
+    !isResend && payment?.status === PAYMENT_STATUS.pending
+      ? payment.checkoutUrl
+      : null
+  const isWaiting = !checkoutUrl && (isStarting || isInitiated)
   const paymentError =
     paymentStart.status === "error"
       ? paymentStart.message
@@ -70,15 +79,29 @@ export function PaymentStep({
         }
       />
       <CardContent className="flex min-h-0 flex-1 flex-col gap-5 p-7">
-        <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center">
-          <PaymentSummary
-            fileSummary={fileSummary}
-            recipientSummary={recipientSummary}
-            pageCount={pageCount}
-            previewPdfUrl={previewPdfUrl}
-            quote={quote}
-            isPaid={isPaid || isResend}
-          />
+        <div className="@container/payment flex w-full flex-1 flex-col justify-center">
+          <div
+            className={cn(
+              "mx-auto grid w-full max-w-xl gap-x-6 gap-y-3",
+              checkoutUrl &&
+                "max-w-none @[42rem]/payment:grid-cols-[minmax(0,1fr)_320px] @[42rem]/payment:grid-rows-[minmax(320px,auto)_auto]"
+            )}
+          >
+            <PaymentSummary
+              fileSummary={fileSummary}
+              recipientSummary={recipientSummary}
+              pageCount={pageCount}
+              previewPdfUrl={previewPdfUrl}
+              quote={quote}
+              isPaid={isPaid || isResend}
+            />
+            {checkoutUrl ? (
+              <BitPayment
+                checkoutUrl={checkoutUrl}
+                previewCheckoutHtml={previewCheckoutHtml}
+              />
+            ) : null}
+          </div>
         </div>
 
         <div className="mt-auto flex flex-wrap items-start justify-between gap-4">
@@ -123,7 +146,7 @@ export function PaymentStep({
                 </p>
               ) : null}
             </div>
-          ) : !isPaid ? (
+          ) : !isPaid && !checkoutUrl ? (
             <div className="ms-auto flex min-w-0 max-w-full flex-col items-center gap-2">
               <Button
                 type="button"
