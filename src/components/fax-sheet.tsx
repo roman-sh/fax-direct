@@ -221,13 +221,13 @@ function HydratedFaxFlow({
       return
     }
 
-    if (!file) {
-      if (readyDocument) {
-        setActiveStep(2)
-      }
-
+    // Back/Continue reuses the document unless a file was explicitly selected.
+    if (!hasUnsubmittedDocument && readyDocument) {
+      setActiveStep(2)
       return
     }
+
+    if (!file) return
 
     if (
       selection.status !== "valid" ||
