@@ -61,6 +61,11 @@
       "class_name": "FaxDeliveryWorkflow",
     },
     {
+      "name": "delivery-confirmation",
+      "binding": "DELIVERY_CONFIRMATION_WORKFLOW",
+      "class_name": "DeliveryConfirmationWorkflow",
+    },
+    {
       "name": "payment",
       "binding": "PAYMENT_WORKFLOW",
       "class_name": "PaymentWorkflow",
@@ -178,6 +183,11 @@
           "name": "fax-delivery-dev",
           "binding": "FAX_DELIVERY_WORKFLOW",
           "class_name": "FaxDeliveryWorkflow",
+        },
+        {
+          "name": "delivery-confirmation-dev",
+          "binding": "DELIVERY_CONFIRMATION_WORKFLOW",
+          "class_name": "DeliveryConfirmationWorkflow",
         },
         {
           "name": "payment-dev",

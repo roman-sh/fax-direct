@@ -316,21 +316,9 @@ async function createDocumentConversionInput(
   workflowInstanceId: string,
   env: CloudflareEnv
 ): Promise<Omit<CreatePdfConversionJobInput, "inputFormat">> {
-  const accessKeyId = env.R2_ACCESS_KEY_ID
-  const secretAccessKey = env.R2_SECRET_ACCESS_KEY
-
-  if (!accessKeyId || !secretAccessKey) {
-    throw new Error("R2 URL signing is not configured.")
-  }
-
   const { readUrl, writeUrl } = await createR2DocumentUrls(
     document.objectKey,
-    {
-      accountId: env.R2_ACCOUNT_ID,
-      bucketName: env.R2_BUCKET_NAME,
-      accessKeyId,
-      secretAccessKey,
-    }
+    env
   )
 
   return {

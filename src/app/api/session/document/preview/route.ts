@@ -54,28 +54,7 @@ export async function POST(): Promise<Response> {
       )
     }
 
-    if (
-      !env.R2_ACCESS_KEY_ID ||
-      !env.R2_SECRET_ACCESS_KEY ||
-      !env.R2_ACCOUNT_ID ||
-      !env.R2_BUCKET_NAME
-    ) {
-      return errorResponse(
-        "PREVIEW_UNAVAILABLE",
-        "התצוגה המקדימה אינה זמינה כרגע. נסו שוב מאוחר יותר.",
-        503
-      )
-    }
-
-    const { readUrl } = await createR2DocumentUrls(
-      document.objectKey,
-      {
-        accountId: env.R2_ACCOUNT_ID,
-        bucketName: env.R2_BUCKET_NAME,
-        accessKeyId: env.R2_ACCESS_KEY_ID,
-        secretAccessKey: env.R2_SECRET_ACCESS_KEY,
-      }
-    )
+    const { readUrl } = await createR2DocumentUrls(document.objectKey, env)
 
     return Response.json({ url: readUrl }, {
       headers: { "Cache-Control": "no-store" },

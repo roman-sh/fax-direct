@@ -3,39 +3,44 @@ import { AwsClient } from "aws4fetch"
 
 const URL_LIFETIME_SECONDS = 60 * 60
 
-export type R2DocumentUrlConfig = {
-  accountId: string
-  bucketName: string
-  accessKeyId: string
-  secretAccessKey: string
-}
-
 export type R2DocumentUrls = {
   readUrl: string
   writeUrl: string
 }
 
 /**
- * Signs GET and PUT access to the session's existing R2 object.
+ * Signs GET and PUT access to a private R2 object.
  * CloudConvert uses both URLs for input and PDF output; preview uses only the
  * read URL. Recipients get temporary object access, not our signing secret.
  *
- * @param objectKey - Session document key used for both input and PDF output.
- * @param config - R2 endpoint details and server-only signing credentials.
+ * @param objectKey - Object key to grant temporary access to.
+ * @param env - Worker bindings containing R2 endpoint details and credentials.
  * @returns Read and write URLs, each valid for one hour.
+ * @throws If R2 signing configuration is missing or signing fails.
  */
 export async function createR2DocumentUrls(
   objectKey: string,
-  config: R2DocumentUrlConfig
+  env: CloudflareEnv
 ): Promise<R2DocumentUrls> {
+  const accountId = env.R2_ACCOUNT_ID
+  const bucketName = env.R2_BUCKET_NAME
+  const accessKeyId = env.R2_ACCESS_KEY_ID
+  const secretAccessKey = env.R2_SECRET_ACCESS_KEY
+
+  // OpenNext types allow missing credentials; our signer requires them.
+  // Check here once so callers need neither duplicate checks nor type assertions.
+  if (!accountId || !bucketName || !accessKeyId || !secretAccessKey) {
+    throw new Error("R2 URL signing is not configured.")
+  }
+
   const signer = new AwsClient({
-    accessKeyId: config.accessKeyId,
-    secretAccessKey: config.secretAccessKey,
+    accessKeyId,
+    secretAccessKey,
     region: "auto",
     service: "s3",
   })
   const objectUrl = new URL(
-    `https://${config.accountId}.r2.cloudflarestorage.com/${encodeURIComponent(config.bucketName)}/${encodeURIComponent(objectKey)}`
+    `https://${accountId}.r2.cloudflarestorage.com/${encodeURIComponent(bucketName)}/${encodeURIComponent(objectKey)}`
   )
   objectUrl.searchParams.set("X-Amz-Expires", String(URL_LIFETIME_SECONDS))
 

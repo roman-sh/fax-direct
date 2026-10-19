@@ -3,7 +3,7 @@
  * records in D1. Submission creates rows here; the polling coordinator later
  * finds active rows and applies normalized InterFAX progress updates.
  */
-import { eq, isNull, lt, or, sql } from "drizzle-orm"
+import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/d1"
 
 import {
@@ -45,6 +45,24 @@ export class FaxTransmissionRepository {
 
   constructor(database: D1Database) {
     this.db = createFaxTransmissionDatabase(database)
+  }
+
+  /** Returns the most recently submitted fax that was delivered successfully. */
+  async findDelivered(
+    sessionId: string
+  ): Promise<FaxTransmissionRow | undefined> {
+    return this.db
+      .select()
+      .from(faxTransmissionTable)
+      .where(
+        and(
+          eq(faxTransmissionTable.sessionId, sessionId),
+          eq(faxTransmissionTable.providerStatus, 0)
+        )
+      )
+      .orderBy(desc(faxTransmissionTable.submittedAt))
+      .limit(1)
+      .get()
   }
 
   /** Stores the initial provider state immediately after fax submission. */
