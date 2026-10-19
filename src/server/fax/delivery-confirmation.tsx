@@ -50,13 +50,11 @@ const ISRAEL_DATE_TIME = new Intl.DateTimeFormat("he-IL", {
 
 type DeliveryConfirmationProps = {
   fax: InterfaxFax
-  logoUrl: string
 }
 
 /** Print-ready React template; internal account and cost fields are omitted. */
 export function DeliveryConfirmation({
   fax,
-  logoUrl,
 }: DeliveryConfirmationProps) {
   // InterFAX uses 00 for the international prefix; the phone library expects +.
   const destination = parsePhoneNumberWithError(
@@ -80,7 +78,7 @@ export function DeliveryConfirmation({
       <body>
         <main className="sheet">
           <header className="header">
-            <img className="logo" src={logoUrl} alt="fax.direct" width="491" height="156" />
+            <img className="logo" src="/fax-direct-logo.png" alt="fax.direct" width="491" height="156" />
             <span className="site-address" dir="ltr">fax.direct</span>
           </header>
 

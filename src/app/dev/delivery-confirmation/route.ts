@@ -28,10 +28,8 @@ const SAMPLE_FAX: InterfaxFax = {
 }
 
 /** Shows exactly the renderer's standalone HTML, without the application layout. */
-export async function GET(request: Request): Promise<Response> {
-  const logoUrl = new URL("/fax-direct-logo.png", request.url).toString()
-
-  const html = await renderDeliveryConfirmationHtml(SAMPLE_FAX, logoUrl)
+export async function GET(): Promise<Response> {
+  const html = await renderDeliveryConfirmationHtml(SAMPLE_FAX)
 
   return new Response(html, {
     headers: {

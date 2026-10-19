@@ -5,6 +5,9 @@ import {
   type WorkflowStepConfig,
 } from "cloudflare:workers"
 
+import { renderDeliveryConfirmationHtml } from "@/server/fax/delivery-confirmation.service"
+import { createInterfaxService } from "@/server/fax/interfax.service"
+
 // Input passed by the endpoint's create({ params: ... }) call. The cookie and
 // D1 lookup have already selected a successful fax before this execution starts.
 export type DeliveryConfirmationWorkflowParams = {
@@ -58,27 +61,31 @@ export class DeliveryConfirmationWorkflow extends WorkflowEntrypoint<
     // Checkpoints do not guarantee external side effects happen exactly once;
     // actual provider/storage operations will still need replay-safe behavior.
     //
-    // These callbacks deliberately throw until connected. The first placeholder
-    // fails the instance, so later steps do not execute and no fake PDF is returned.
-    await step.do("fetch-interfax-data", STEP_CONFIG, async () => {
-      // TODO: Fetch delivery details and the rendered fax for this transaction.
-      throw new Error(
-        `InterFAX confirmation retrieval is not implemented (${transactionId}).`
-      )
+    // This first step reads metadata only, not the fax document. The transaction
+    // ID comes from our D1 lookup; this GET cannot send another fax. Returning the
+    // details checkpoints the provider response for the next rendering step.
+    const fax = await step.do("fetch-interfax-data", STEP_CONFIG, async () => {
+      return createInterfaxService(this.env).getFax(transactionId)
     })
 
+    // Reuse the reviewed React template. The renderer requires status 0 before
+    // producing a success confirmation, formats the dates/number, and returns
+    // standalone HTML with inline styles. Cloudflare checkpoints that HTML here.
     await step.do("render-confirmation-html", STEP_CONFIG, async () => {
-      // TODO: Pass the fetched details to renderDeliveryConfirmationHtml.
-      throw new Error("Confirmation HTML step is not connected yet.")
+      return renderDeliveryConfirmationHtml(fax)
     })
 
+    // The remaining steps deliberately throw until connected. For this review
+    // checkpoint, execution stops at conversion instead of returning a fake PDF.
     await step.do("convert-html-to-pdf", STEP_CONFIG, async () => {
-      // TODO: Convert the confirmation HTML with Cloudflare Browser Run.
+      // TODO: Use the HTML step's result as input to Cloudflare Browser Run.
+      // Verify how the converter resolves /fax-direct-logo.png from HTML input;
+      // unlike the website preview, HTML alone has no site origin for that path.
       throw new Error("Confirmation PDF conversion is not implemented.")
     })
 
     await step.do("merge-fax-pages", STEP_CONFIG, async () => {
-      // TODO: Append the actual InterFAX pages after the confirmation page.
+      // TODO: Retrieve the actual InterFAX pages and append after the confirmation.
       throw new Error("Confirmation PDF merging is not implemented.")
     })
 

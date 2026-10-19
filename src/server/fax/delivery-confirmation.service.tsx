@@ -7,20 +7,18 @@ import type { InterfaxFax } from "@/server/fax/interfax.schema"
  * Renders a delivered InterFAX transaction as standalone, print-ready Hebrew HTML.
  *
  * @param fax - Successful transaction returned by InterFAX.
- * @param logoUrl - Absolute project logo URL, usable by the PDF converter.
- * @returns A complete HTML document with inline CSS and a reference to the logo.
+ * @returns A complete HTML document with inline CSS and a root-relative logo path.
  * @throws If the transaction is not delivered or its destination/time cannot be formatted.
  */
 export async function renderDeliveryConfirmationHtml(
-  fax: InterfaxFax,
-  logoUrl: string
+  fax: InterfaxFax
 ): Promise<string> {
   if (fax.status !== 0) {
     throw new Error("Delivery confirmation requires a successfully delivered fax.")
   }
 
   const stream = await renderToReadableStream(
-    <DeliveryConfirmation fax={fax} logoUrl={logoUrl} />
+    <DeliveryConfirmation fax={fax} />
   )
 
   // Finish server rendering before returning one standalone HTML document.

@@ -1,10 +1,11 @@
 /**
  * Implements Fax Direct's small InterFAX REST boundary. The service submits
- * one document directly or reads many provider statuses. Orchestration and
+ * one document directly or reads provider transaction details. Orchestration and
  * persistence remain elsewhere.
  */
 import {
   interfaxFaxBatchSchema,
+  interfaxFaxSchema,
   type InterfaxFax,
 } from "@/server/fax/interfax.schema"
 import {
@@ -53,7 +54,7 @@ export function createInterfaxService(
   return new InterfaxService(env.INTERFAX_USERNAME, env.INTERFAX_PASSWORD)
 }
 
-/** Groups the two InterFAX operations required by the first delivery flow. */
+/** Submits faxes and reads individual transactions or batches of statuses. */
 export class InterfaxService {
   private readonly authorization: string
 
@@ -115,6 +116,26 @@ export class InterfaxService {
     return {
       transactionId: readTransactionId(location),
     }
+  }
+
+  /** Reads one transaction's delivery details without sending or resending a fax. */
+  async getFax(transactionId: string): Promise<InterfaxFax> {
+    const url = new URL(
+      `/outbound/faxes/${encodeURIComponent(transactionId)}`,
+      INTERFAX_BASE_URL
+    )
+    const response = await fetch(url, {
+      headers: {
+        Accept: "application/json",
+        Authorization: this.authorization,
+      },
+    })
+
+    if (!response.ok) {
+      throw await createRejectedRequestError("Fax details lookup failed", response)
+    }
+
+    return interfaxFaxSchema.parse(await response.json())
   }
 
   /**

@@ -45,7 +45,9 @@ export async function POST(): Promise<Response> {
     // return value is a handle used to communicate with that running instance.
     // `params` becomes event.payload inside the Workflow's run() method.
     const workflow = await env.DELIVERY_CONFIRMATION_WORKFLOW.create({
-      params: { transactionId: transmission.transactionId },
+      params: {
+        transactionId: transmission.transactionId,
+      },
     })
 
     // Subscribe to terminal events only: success, failure, or termination.
