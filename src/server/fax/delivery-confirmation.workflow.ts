@@ -71,38 +71,73 @@ export class DeliveryConfirmationWorkflow extends WorkflowEntrypoint<
     // Reuse the reviewed React template. The renderer requires status 0 before
     // producing a success confirmation, formats the dates/number, and returns
     // standalone HTML with inline styles. Cloudflare checkpoints that HTML here.
-    await step.do("render-confirmation-html", STEP_CONFIG, async () => {
+    const html = await step.do("render-confirmation-html", STEP_CONFIG, async () => {
       return renderDeliveryConfirmationHtml(fax)
     })
 
-    // The remaining steps deliberately throw until connected. For this review
-    // checkpoint, execution stops at conversion instead of returning a fake PDF.
-    await step.do("convert-html-to-pdf", STEP_CONFIG, async () => {
-      // TODO: Use the HTML step's result as input to Cloudflare Browser Run.
-      // Verify how the converter resolves /fax-direct-logo.png from HTML input;
-      // unlike the website preview, HTML alone has no site origin for that path.
-      throw new Error("Confirmation PDF conversion is not implemented.")
-    })
-
-    await step.do("merge-fax-pages", STEP_CONFIG, async () => {
-      // TODO: Retrieve the actual InterFAX pages and append after the confirmation.
-      throw new Error("Confirmation PDF merging is not implemented.")
-    })
-
-    // Once connected, this step will write the finished PDF to private R2 and
-    // return { objectKey }. Keep intermediate PDFs in R2 as well and pass keys
-    // between steps instead of making large document bytes part of checkpoints.
+    // Each PDF step returns a fresh, unread stream. Cloudflare persists those
+    // bytes and hands the next step a readable stream; they are not merely kept
+    // in this execution's memory. Unlike ordinary step results, streamed results
+    // can exceed 1 MiB, so we do not need intermediate files in our R2 bucket.
     //
-    // Returning this promise makes its result the result of run(). Cloudflare
-    // then emits workflow_completed with that value as output. An uncaught step
-    // error instead fails the instance and produces a workflow_errored event.
-    return step.do(
-      "store-confirmation",
+    // BROWSER is a Cloudflare binding configured in wrangler.jsonc, not a browser
+    // launched inside our Worker. quickAction sends the HTML to Cloudflare's
+    // managed browser and returns a Response containing the generated PDF.
+    //
+    // Keep the relative logo path for the planned dev check. Raw HTML has no
+    // website origin, so /fax-direct-logo.png may need a base URL at conversion.
+    const coverPdf = await step.do("convert-html-to-pdf", STEP_CONFIG, async () => {
+      const cover = await this.env.BROWSER.quickAction("pdf", {
+        html,
+        cacheTTL: 0,
+        gotoOptions: { waitUntil: "networkidle0" },
+        pdfOptions: {
+          format: "a4",
+          preferCSSPageSize: true,
+          printBackground: true,
+        },
+      })
+
+      if (!cover.ok || !cover.body) {
+        throw new Error(`HTML-to-PDF conversion failed: HTTP ${cover.status}.`)
+      }
+
+      // Return the unread body, not the Response or an already-consumed stream.
+      return cover.body
+    })
+
+    const faxPdf = await step.do(
+      "fetch-interfax-pdf",
       STEP_CONFIG,
-      async (): Promise<DeliveryConfirmationWorkflowResult> => {
-        // TODO: Save in private R2 with PDF/attachment metadata and return its key.
-        throw new Error("Confirmation PDF storage is not implemented.")
+      async (): Promise<ReadableStream<Uint8Array>> => {
+        // TODO: Retrieve this transaction's actual fax PDF and return its unread body.
+        throw new Error("InterFAX PDF retrieval is not implemented.")
       }
     )
+
+    const mergedPdf = await step.do(
+      "merge-fax-pages",
+      STEP_CONFIG,
+      async (): Promise<ReadableStream<Uint8Array>> => {
+        // TODO: Read coverPdf and faxPdf here, merge cover first, and return a NEW
+        // unread stream. The input streams must not be reused after consumption.
+        throw new Error("Confirmation PDF merging is not implemented.")
+      }
+    )
+
+    // Only the final PDF reaches our R2 bucket. Returning its key becomes the
+    // Workflow completion output, which the waiting endpoint signs for download.
+    // The earlier placeholders prevent saving the cover as a completed report.
+    return step.do("store-confirmation", STEP_CONFIG, async () => {
+      const bytes = await new Response(mergedPdf).arrayBuffer()
+      await this.env.FAX_DOCUMENTS.put(transactionId, bytes, {
+        httpMetadata: {
+          contentType: "application/pdf",
+          contentDisposition: 'attachment; filename="delivery-confirmation.pdf"',
+        },
+      })
+
+      return { objectKey: transactionId }
+    })
   }
 }

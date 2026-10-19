@@ -16,6 +16,9 @@
     "binding": "ASSETS",
     "directory": ".open-next/assets",
   },
+  "browser": {
+    "binding": "BROWSER",
+  },
   "images": {
     // Enable image optimization
     // see https://opennext.js.org/cloudflare/howtos/image
@@ -144,6 +147,9 @@
       // A persistent public test deployment using the same application data as
       // production, but creating PayMe sales in the sandbox environment.
       "workers_dev": true,
+      "browser": {
+        "binding": "BROWSER",
+      },
       "images": {
         "binding": "IMAGES",
       },

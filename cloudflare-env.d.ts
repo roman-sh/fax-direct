@@ -7,6 +7,7 @@ interface __BaseEnv_CloudflareEnv {
 	APP_DATABASE: D1Database;
 	IMAGES: ImagesBinding;
 	ASSETS: Fetcher;
+	BROWSER: BrowserRun;
 	GOOGLE_ADS_CUSTOMER_ID: "4507897519";
 	GOOGLE_ADS_CONVERSION_ACTION_ID: "7845607608";
 	CLOUDCONVERT_BASE_URL: "https://api.cloudconvert.com/v2";
@@ -46,6 +47,7 @@ declare namespace Cloudflare {
 		APP_DATABASE: D1Database;
 		IMAGES: ImagesBinding;
 		ASSETS: Fetcher;
+		BROWSER: BrowserRun;
 		GOOGLE_ADS_CUSTOMER_ID: "4507897519";
 		GOOGLE_ADS_CONVERSION_ACTION_ID: "7845607608";
 		CLOUDCONVERT_BASE_URL: "https://api.cloudconvert.com/v2";
