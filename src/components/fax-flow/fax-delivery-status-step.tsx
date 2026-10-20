@@ -1,10 +1,11 @@
 "use client"
 
-import { useEffect, useMemo, useRef, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
   CheckCircle2,
   CircleAlert,
   Clock,
+  Download,
   FileText,
   Phone,
   Plus,
@@ -131,20 +132,10 @@ export function FaxDeliveryStatusStep({
               onEditDocument={onEditDocument}
             />
           ) : isDelivered ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={isStartingNewFax}
-              onClick={onStartNewFax}
-            >
-              {isStartingNewFax ? (
-                <Spinner className="size-4" />
-              ) : (
-                <Plus className="size-4" />
-              )}
-              שליחת פקס נוסף
-            </Button>
+            <FaxSuccessActions
+              isStartingNewFax={isStartingNewFax}
+              onStartNewFax={onStartNewFax}
+            />
           ) : null
         }
       />
@@ -183,6 +174,87 @@ export function FaxDeliveryStatusStep({
         <FaxActivityLog entries={entries} />
       </CardContent>
     </>
+  )
+}
+
+/** Offers confirmation download and a new session only after successful delivery. */
+function FaxSuccessActions({
+  isStartingNewFax,
+  onStartNewFax,
+}: {
+  isStartingNewFax: boolean
+  onStartNewFax: () => void
+}) {
+  const [isPreparingConfirmation, setIsPreparingConfirmation] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function downloadConfirmation() {
+    setIsPreparingConfirmation(true)
+    setError(null)
+
+    try {
+      // The cookie identifies the delivered fax. This request waits while the
+      // Workflow prepares and stores the PDF, then returns its signed R2 URL.
+      const response = await fetch("/api/session/delivery-confirmation", {
+        method: "POST",
+      })
+
+      if (!response.ok) {
+        throw new Error("Could not prepare delivery confirmation.")
+      }
+
+      const { url } = (await response.json()) as { url: string }
+      // R2's Content-Disposition: attachment starts a download. A save dialog
+      // depends on browser settings; using this tab avoids popup blockers.
+      window.location.assign(url)
+    } catch {
+      setError("לא הצלחנו להוריד את אישור המסירה. נסו שוב.")
+    } finally {
+      setIsPreparingConfirmation(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-end gap-2 max-[23rem]:items-stretch">
+      <div className="flex flex-row flex-wrap items-center justify-end gap-2 max-[23rem]:flex-col max-[23rem]:items-stretch">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={isPreparingConfirmation || isStartingNewFax}
+          aria-busy={isPreparingConfirmation}
+          onClick={downloadConfirmation}
+          className="min-[499px]:grow"
+        >
+          {isPreparingConfirmation ? (
+            <Spinner data-icon="inline-start" />
+          ) : (
+            <Download data-icon="inline-start" />
+          )}
+          {isPreparingConfirmation ? "מכינים את האישור…" : "הורדת אישור מסירה"}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={isStartingNewFax || isPreparingConfirmation}
+          onClick={onStartNewFax}
+          className="min-[499px]:grow"
+        >
+          {isStartingNewFax ? (
+            <Spinner data-icon="inline-start" />
+          ) : (
+            <Plus data-icon="inline-start" />
+          )}
+          שליחת פקס נוסף
+        </Button>
+      </div>
+      {error ? (
+        <p role="alert" className="max-w-64 text-end text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </div>
   )
 }
 

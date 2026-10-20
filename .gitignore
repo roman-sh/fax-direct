@@ -45,6 +45,9 @@ next-env.d.ts
 # OpenNext
 /.open-next
 
+# Generated from the public logo before development and deployment builds.
+/src/server/fax/delivery-confirmation-logo.generated.ts
+
 # wrangler files
 .wrangler
 .dev.vars*

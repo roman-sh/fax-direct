@@ -39,10 +39,10 @@ details are in `README.md`.
   way. Searching by the session reference before retrying is postponed.
 - A manual retry reads the retained PDF from R2 and submits a fresh InterFAX
   request, creating a new Workflow instance, InterFAX transaction, and D1 row.
-  Do not use the InterFAX resend endpoint because the provider image is deleted
-  after use. The session Durable Object numbers each attempt and authorizes it,
-  so one payment cannot start two deliveries, and a polling result names the
-  attempt it belongs to so a superseded one cannot overwrite a newer.
+  Do not use the InterFAX resend endpoint because provider settings may delete
+  the image after completion. The session Durable Object numbers and authorizes
+  each attempt, so one payment cannot start two deliveries, and a polling result
+  names the attempt it belongs to so a superseded one cannot overwrite a newer.
 
 ## D1 transmission record
 

@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "generate:confirmation-logo": "node scripts/generate-delivery-confirmation-logo.mjs",
+    "predev": "npm run generate:confirmation-logo",
     "dev": "next dev",
+    "prebuild": "npm run generate:confirmation-logo",
     "build": "next build",
     "start": "next start",
     "deploy": "opennextjs-cloudflare build && OPEN_NEXT_DEPLOY=true wrangler deploy",

@@ -1,5 +1,6 @@
 import { parsePhoneNumberWithError } from "libphonenumber-js/max"
 
+import { deliveryConfirmationLogo } from "@/server/fax/delivery-confirmation-logo.generated"
 import type { InterfaxFax } from "@/server/fax/interfax.schema"
 
 const PRINT_STYLES = `
@@ -78,7 +79,7 @@ export function DeliveryConfirmation({
       <body>
         <main className="sheet">
           <header className="header">
-            <img className="logo" src="/fax-direct-logo.png" alt="fax.direct" width="491" height="156" />
+            <img className="logo" src={deliveryConfirmationLogo} alt="fax.direct" width="491" height="156" />
             <span className="site-address" dir="ltr">fax.direct</span>
           </header>
 

@@ -7,7 +7,7 @@ import type { InterfaxFax } from "@/server/fax/interfax.schema"
  * Renders a delivered InterFAX transaction as standalone, print-ready Hebrew HTML.
  *
  * @param fax - Successful transaction returned by InterFAX.
- * @returns A complete HTML document with inline CSS and a root-relative logo path.
+ * @returns A complete HTML document with inline CSS and an embedded logo.
  * @throws If the transaction is not delivered or its destination/time cannot be formatted.
  */
 export async function renderDeliveryConfirmationHtml(

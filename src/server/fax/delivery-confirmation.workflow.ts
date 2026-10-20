@@ -75,19 +75,19 @@ export class DeliveryConfirmationWorkflow extends WorkflowEntrypoint<
       return renderDeliveryConfirmationHtml(fax)
     })
 
-    // Each PDF step returns a fresh, unread stream. Cloudflare persists those
-    // bytes and hands the next step a readable stream; they are not merely kept
-    // in this execution's memory. Unlike ordinary step results, streamed results
-    // can exceed 1 MiB, so we do not need intermediate files in our R2 bucket.
+    // Conversion returns a fresh, unread stream. Cloudflare checkpoints its
+    // bytes and hands the storage step a readable stream; they are not merely
+    // kept in this execution's memory. Streamed results can exceed 1 MiB, so
+    // the converted PDF does not need an intermediate object in our R2 bucket.
     //
     // BROWSER is a Cloudflare binding configured in wrangler.jsonc, not a browser
     // launched inside our Worker. quickAction sends the HTML to Cloudflare's
     // managed browser and returns a Response containing the generated PDF.
     //
-    // Keep the relative logo path for the planned dev check. Raw HTML has no
-    // website origin, so /fax-direct-logo.png may need a base URL at conversion.
-    const coverPdf = await step.do("convert-html-to-pdf", STEP_CONFIG, async () => {
-      const cover = await this.env.BROWSER.quickAction("pdf", {
+    // The logo is embedded at build time, so the managed browser does not need
+    // a website origin or an additional request to load it.
+    const confirmationPdf = await step.do("convert-html-to-pdf", STEP_CONFIG, async () => {
+      const pdf = await this.env.BROWSER.quickAction("pdf", {
         html,
         cacheTTL: 0,
         gotoOptions: { waitUntil: "networkidle0" },
@@ -98,38 +98,25 @@ export class DeliveryConfirmationWorkflow extends WorkflowEntrypoint<
         },
       })
 
-      if (!cover.ok || !cover.body) {
-        throw new Error(`HTML-to-PDF conversion failed: HTTP ${cover.status}.`)
+      if (!pdf.ok || !pdf.body) {
+        throw new Error(`HTML-to-PDF conversion failed: HTTP ${pdf.status}.`)
       }
 
       // Return the unread body, not the Response or an already-consumed stream.
-      return cover.body
+      return pdf.body
     })
 
-    const faxPdf = await step.do(
-      "fetch-interfax-pdf",
-      STEP_CONFIG,
-      async (): Promise<ReadableStream<Uint8Array>> => {
-        // TODO: Retrieve this transaction's actual fax PDF and return its unread body.
-        throw new Error("InterFAX PDF retrieval is not implemented.")
-      }
-    )
-
-    const mergedPdf = await step.do(
-      "merge-fax-pages",
-      STEP_CONFIG,
-      async (): Promise<ReadableStream<Uint8Array>> => {
-        // TODO: Read coverPdf and faxPdf here, merge cover first, and return a NEW
-        // unread stream. The input streams must not be reused after consumption.
-        throw new Error("Confirmation PDF merging is not implemented.")
-      }
-    )
+    // This confirmation contains delivery details, not copies of the fax pages.
+    // To include pages later, capture InterFAX's rendered PDF during status
+    // polling, after preprocessing, and retain it in R2. When "delete after
+    // completion" is enabled, waiting until this download request is too late.
+    // This Workflow would then need steps to read that captured PDF and merge
+    // its pages after the confirmation before saving the final document.
 
     // Only the final PDF reaches our R2 bucket. Returning its key becomes the
     // Workflow completion output, which the waiting endpoint signs for download.
-    // The earlier placeholders prevent saving the cover as a completed report.
     return step.do("store-confirmation", STEP_CONFIG, async () => {
-      const bytes = await new Response(mergedPdf).arrayBuffer()
+      const bytes = await new Response(confirmationPdf).arrayBuffer()
       await this.env.FAX_DOCUMENTS.put(transactionId, bytes, {
         httpMetadata: {
           contentType: "application/pdf",

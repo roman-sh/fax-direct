@@ -13,7 +13,7 @@ import { getExistingFaxBrowserSessionId } from "@/server/session/fax-browser-ses
  * preparation status in the session or send progress through its WebSocket.
  *
  * This route coordinates the request; the Workflow owns the preparation steps.
- * Its PDF steps are still placeholders, so requests currently end in an error.
+ * The PDF contains delivery details only; it does not include the fax pages.
  */
 export async function POST(): Promise<Response> {
   try {
@@ -72,7 +72,9 @@ export async function POST(): Promise<Response> {
     // `value` contains the event. Only workflow_completed carries our result;
     // an errored/terminated instance must not produce a download link.
     if (completion.done || completion.value.type !== "workflow_completed") {
-      throw new Error("Delivery confirmation preparation failed.")
+      throw new Error(
+        `Delivery confirmation Workflow ${workflow.id} did not complete successfully.`
+      )
     }
 
     // output is whatever run() returned, not the PDF bytes. Our contract is
@@ -83,18 +85,19 @@ export async function POST(): Promise<Response> {
     // The signing helper also produces a PUT URL, but we return only the GET URL.
     const { readUrl } = await createR2DocumentUrls(objectKey, env)
 
-    // Returning JSON does not itself open a browser download. The future button
-    // handler will read this URL and start the download. R2 attachment metadata
+    // Returning JSON does not itself open a browser download. The button
+    // handler reads this URL and starts the download. R2 attachment metadata
     // (set when storing the PDF) will tell the browser to download rather than
     // display it. The browser's settings decide whether to show a save dialog.
     return Response.json({ url: readUrl }, {
       headers: { "Cache-Control": "no-store" },
     })
-  } catch {
+  } catch (error) {
     // A Workflow step failure arrives as an event above, where we throw; request
     // and signing errors also reach here. One generic response lets the client
-    // show an error and enable the button for a new preparation request.
-    console.error("Could not prepare delivery confirmation.")
+    // show an error and enable the button for a new preparation request. Keep
+    // the actual exception in server logs without exposing it to the browser.
+    console.error("Could not prepare delivery confirmation.", error)
     return errorResponse("לא הצלחנו להכין את אישור המסירה. נסו שוב.", 503)
   }
 }

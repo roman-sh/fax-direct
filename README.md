@@ -245,6 +245,30 @@ unchanged.
 the sample does not represent the fabricated document metadata shown in the
 summary.
 
+### Delivery confirmation download
+
+After successful delivery, "הורדת אישור מסירה" requests
+`POST /api/session/delivery-confirmation` with the signed session cookie and no
+body. The endpoint selects the session's latest successfully delivered InterFAX
+transaction, starts a new confirmation Workflow, and waits for completion.
+
+The Workflow reads delivery details from InterFAX, renders the Hebrew HTML
+template, converts it to A4 PDF through the `BROWSER` binding, and stores it in
+private R2 under the transaction ID. The endpoint returns a signed download URL.
+The button shows progress and allows retry on error; R2 attachment metadata
+starts the download, while browser settings determine whether a save dialog opens.
+
+The PDF includes delivery details only, not fax pages or a digital signature.
+Page attachments are deferred: they would require capturing InterFAX's rendered
+PDF during status polling before provider deletion, then reading and merging
+those pages in the confirmation Workflow. This feature does not change provider
+retention settings.
+
+`predev` and `prebuild` generate an ignored TypeScript module containing the logo
+as a data URL. Replace `public/fax-direct-logo.png` and restart development or
+rebuild to update the embedded logo; no dev/production base URL is required.
+The generator can also be run explicitly with `npm run generate:confirmation-logo`.
+
 ### Reading production logs
 
 `wrangler tail` streams what is happening now and keeps nothing, so it is only
@@ -332,7 +356,8 @@ problems from the Cloudflare transport path.
 - Signed cookies prevent clients from inventing valid session identities.
 - Backend validation is authoritative even when the browser already validated.
 - PDFs stay private in R2 and expire after 24 hours.
-- InterFAX is configured to delete its fax image after completion.
+- InterFAX fax-image retention follows provider account settings, independently
+  of our R2 lifecycle.
 - Workflow steps checkpoint their results, so later failures resume after the
   last completed step.
 - The external fax-submission step has automatic retries disabled because it is
