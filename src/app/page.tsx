@@ -19,6 +19,9 @@ const facts = [
 
 export function generateMetadata(): Metadata {
   return {
+    alternates: {
+      canonical: "https://fax.direct/",
+    },
     description: "שליחת פקס חד־פעמי ללא הרשמה, עם תשלום מאובטח ומעקב בזמן אמת עד אישור מסירה.",
     openGraph: {
       title: "שליחת פקס אונליין ללא הרשמה | Fax Direct",

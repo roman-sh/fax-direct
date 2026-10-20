@@ -7,6 +7,9 @@ export const dynamic = "force-dynamic"
 
 export const metadata: Metadata = {
   title: "תנאי שימוש | Fax Direct",
+  alternates: {
+    canonical: "https://fax.direct/terms",
+  },
 }
 
 export default async function TermsPage() {

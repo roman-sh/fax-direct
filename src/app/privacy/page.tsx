@@ -7,6 +7,9 @@ export const dynamic = "force-dynamic"
 
 export const metadata: Metadata = {
   title: "מדיניות פרטיות | Fax Direct",
+  alternates: {
+    canonical: "https://fax.direct/privacy",
+  },
 }
 
 export default async function PrivacyPage() {
