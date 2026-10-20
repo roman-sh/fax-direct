@@ -47,7 +47,8 @@ export default function RootLayout({
       className={`${notoHebrew.variable} ${geistMono.variable}`}
     >
       <head>
-        <link rel="icon" href="/symbol.png" type="image/png"></link>
+        <link rel="icon" href="/symbol.png" type="image/png" sizes="96x96" />
+        <link rel="icon" href="/symbol.svg" type="image/svg+xml" sizes="any" />
         {process.env.NODE_ENV === "production" ? (
           <Script id="microsoft-clarity" strategy="afterInteractive">
             {`(function(c,l,a,r,i,t,y){

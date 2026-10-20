@@ -22,10 +22,10 @@ export function generateMetadata(): Metadata {
     alternates: {
       canonical: "https://fax.direct/",
     },
-    description: "שליחת פקס חד־פעמי ללא הרשמה, עם תשלום מאובטח ומעקב בזמן אמת עד אישור מסירה.",
+    description: "שליחת פקס חד־פעמי ללא הרשמה, עם תשלום בביט ומעקב בזמן אמת עד אישור מסירה.",
     openGraph: {
       title: "שליחת פקס אונליין ללא הרשמה | Fax Direct",
-      description: "שליחת פקס חד־פעמי ללא הרשמה, עם תשלום מאובטח ומעקב בזמן אמת עד אישור מסירה.",
+      description: "שליחת פקס חד־פעמי ללא הרשמה, עם תשלום בביט ומעקב בזמן אמת עד אישור מסירה.",
       locale: "he_IL",
       type: "website",
     },
