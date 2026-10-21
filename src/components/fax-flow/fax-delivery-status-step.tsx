@@ -6,9 +6,9 @@ import {
   CircleAlert,
   Clock,
   Download,
+  FilePlus2,
   FileText,
   Phone,
-  Plus,
   RotateCcw,
 } from "lucide-react"
 
@@ -154,15 +154,16 @@ export function FaxDeliveryStatusStep({
           ) : isDelivered ? (
             <Button
               type="button"
-              size="sm"
+              size="lg"
               variant="outline"
+              className="gap-2 px-3.5 has-data-[icon=inline-start]:ps-3.5"
               disabled={isStartingNewFax || isPreparingConfirmation}
               onClick={onStartNewFax}
             >
               {isStartingNewFax ? (
                 <Spinner data-icon="inline-start" />
               ) : (
-                <Plus data-icon="inline-start" />
+                <FilePlus2 data-icon="inline-start" />
               )}
               שליחת פקס נוסף
             </Button>
