@@ -575,6 +575,8 @@ function FaxPageProgress({
   // the counter never shows "0 / 0" for a known document.
   const pagesTotal =
     fax && fax.pagesSubmitted > 0 ? fax.pagesSubmitted : (pageCount ?? 0)
+  // A rough estimate for the whole fax, not a countdown as pages are sent.
+  const showDuration = pagesTotal > 0 && tone !== "success" && tone !== "failure"
   // Full pages never imply delivery; only the delivered status fills the bar
   // with the success color, keeping "2/2 finalizing" distinct from delivered.
   const percent =
@@ -586,10 +588,22 @@ function FaxPageProgress({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="text-sm">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         <bdi dir="ltr" className="font-medium tabular-nums">
           {pagesSent} / {pagesTotal > 0 ? pagesTotal : "—"}
         </bdi>
+        {showDuration && (
+          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+            <Clock className="size-3.5" aria-hidden="true" />
+            <span className="sr-only">זמן שליחה משוער: </span>
+            <span>
+              <bdi dir="ltr">
+                {pagesTotal === 1 ? "~" : pagesTotal === 2 ? "~2" : "2+"}
+              </bdi>{" "}
+              {pagesTotal === 1 ? "דקה" : "דקות"}
+            </span>
+          </span>
+        )}
       </div>
       <div
         role="progressbar"

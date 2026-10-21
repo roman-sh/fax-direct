@@ -50,6 +50,11 @@ const PROGRESS_CASES: {
     fax: fax(FAX_STATUS.QUEUED, 0, 2),
   },
   {
+    label: "sending — one page",
+    note: "A static estimate of about one minute for a one-page fax.",
+    fax: fax(FAX_STATUS.SENDING, 0, 1),
+  },
+  {
     label: "sending — 0 of 2",
     note: "Connecting; the counter has nothing to show yet.",
     fax: fax(FAX_STATUS.SENDING, 0, 2),
@@ -58,6 +63,11 @@ const PROGRESS_CASES: {
     label: "sending — 1 of 2",
     note: "Mid-transmission, the bar half filled.",
     fax: fax(FAX_STATUS.SENDING, 1, 2),
+  },
+  {
+    label: "sending — 1 of 5",
+    note: "Longer documents show two minutes or more, based on total pages.",
+    fax: fax(FAX_STATUS.SENDING, 1, 5),
   },
   {
     label: "finalizing — 2 of 2",
