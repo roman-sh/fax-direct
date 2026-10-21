@@ -69,11 +69,6 @@ const PROGRESS_CASES: {
     note: "A temporary provider hold; amber rather than red.",
     fax: fax(FAX_STATUS.SERVICE_DELAYED, 0, 2),
   },
-  {
-    label: "delivered",
-    note: "The only state that means success.",
-    fax: fax(FAX_STATUS.DELIVERED, 2, 2),
-  },
 ]
 
 const FAILURE_CASES: {
@@ -119,6 +114,23 @@ export default function DeliveryPreview() {
       title="Delivery status"
       intro="Every state of card 3 after payment. The failure examples are chosen to stress the heading, where the message and the buttons compete for one row."
     >
+      <PreviewCase
+        label="delivered — confirmation download"
+        note="Click the underlined action to see a two-second preparing state. This preview makes no API request and downloads no file."
+      >
+        <StatusCard fax={fax(FAX_STATUS.DELIVERED, 2, 2)} />
+      </PreviewCase>
+
+      <PreviewCase
+        label="delivered — confirmation download fails"
+        note="Click to preview the inline error after two seconds, then click again to retry. No session or backend is involved."
+      >
+        <StatusCard
+          fax={fax(FAX_STATUS.DELIVERED, 2, 2)}
+          confirmationFails
+        />
+      </PreviewCase>
+
       {PROGRESS_CASES.map((example) => (
         <PreviewCase
           key={example.label}
@@ -156,8 +168,23 @@ export default function DeliveryPreview() {
  * enough to hide a heading that could not fit its own title, and the reason
  * that bug had to be found on the deployed site instead of on this page.
  */
-function StatusCard({ fax }: { fax: FaxSessionFax | null }) {
+function StatusCard({
+  fax,
+  confirmationFails = false,
+}: {
+  fax: FaxSessionFax | null
+  confirmationFails?: boolean
+}) {
   const [activeStep, setActiveStep] = useLocalStep(3)
+
+  // Exercise the real button states without generating PDFs or navigating away.
+  async function previewConfirmationDownload() {
+    await new Promise((resolve) => setTimeout(resolve, 2_000))
+
+    if (confirmationFails) {
+      throw new Error("Preview confirmation failure.")
+    }
+  }
 
   return (
     <>
@@ -224,6 +251,7 @@ function StatusCard({ fax }: { fax: FaxSessionFax | null }) {
           onStartNewFax={() => {}}
           onEditNumber={() => setActiveStep(2)}
           onEditDocument={() => setActiveStep(1)}
+          onDownloadConfirmation={previewConfirmationDownload}
         />
       </FlowCard>
     </>

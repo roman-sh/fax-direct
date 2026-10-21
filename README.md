@@ -210,6 +210,10 @@ without one. `/dev/cards` renders the three-card stack at each position and
 against the production components, so a correction made while looking at a
 preview is a correction to the application itself.
 
+The first two `/dev/delivery` examples exercise the confirmation-download action
+with a simulated two-second preparation and success or failure. They reuse the
+production card without calling an API, generating a PDF or starting a download.
+
 Deploying does not run migrations. `npm run deploy` ships code and bindings
 only, so a schema change needs `npm run db:d1:migrate:remote` as a separate
 step; shipping code that writes a column the database lacks fails at the

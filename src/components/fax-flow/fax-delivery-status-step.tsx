@@ -53,6 +53,8 @@ type FaxDeliveryStatusStepProps = {
   onStartNewFax: () => void
   onEditNumber: () => void
   onEditDocument: () => void
+  /** Replaces the real download in session-free dev previews. */
+  onDownloadConfirmation?: () => Promise<void>
 }
 
 type DeliveryTone = "active" | "delayed" | "success" | "failure"
@@ -81,7 +83,10 @@ export function FaxDeliveryStatusStep({
   onStartNewFax,
   onEditNumber,
   onEditDocument,
+  onDownloadConfirmation = downloadDeliveryConfirmation,
 }: FaxDeliveryStatusStepProps) {
+  const [isPreparingConfirmation, setIsPreparingConfirmation] = useState(false)
+  const [confirmationError, setConfirmationError] = useState<string | null>(null)
   const formatters = useMemo(
     () => createFaxMessageFormatters(locale),
     [locale]
@@ -96,6 +101,21 @@ export function FaxDeliveryStatusStep({
   // A settled fax receives no further snapshots, so a sweep there would be a
   // heartbeat for something that has stopped rather than a sign of life.
   const isInFlight = !isDelivered && !isFailed
+
+  async function handleDownloadConfirmation() {
+    if (isPreparingConfirmation || isStartingNewFax) return
+
+    setIsPreparingConfirmation(true)
+    setConfirmationError(null)
+
+    try {
+      await onDownloadConfirmation()
+    } catch {
+      setConfirmationError("לא הצלחנו להוריד את אישור המסירה. נסו שוב.")
+    } finally {
+      setIsPreparingConfirmation(false)
+    }
+  }
 
   return (
     <>
@@ -132,25 +152,72 @@ export function FaxDeliveryStatusStep({
               onEditDocument={onEditDocument}
             />
           ) : isDelivered ? (
-            <FaxSuccessActions
-              isStartingNewFax={isStartingNewFax}
-              onStartNewFax={onStartNewFax}
-            />
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={isStartingNewFax || isPreparingConfirmation}
+              onClick={onStartNewFax}
+            >
+              {isStartingNewFax ? (
+                <Spinner data-icon="inline-start" />
+              ) : (
+                <Plus data-icon="inline-start" />
+              )}
+              שליחת פקס נוסף
+            </Button>
           ) : null
         }
       />
-      <CardContent className="flex min-h-0 flex-1 flex-col p-7">
-        <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-5">
-          <div className="flex items-center gap-3" role="status">
-            <DeliveryStateIcon tone={presentation.tone} />
-            <h3
-              className={cn(
-                "text-lg font-semibold",
-                TONE_TEXT_CLASS[presentation.tone]
-              )}
-            >
-              {presentation.title}
-            </h3>
+      <CardContent
+        className={cn(
+          "flex min-h-0 flex-1 flex-col p-7",
+          isDelivered && "py-3"
+        )}
+      >
+        <div
+          className={cn(
+            "mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-5",
+            isDelivered && "gap-3"
+          )}
+        >
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-3" role="status">
+              <DeliveryStateIcon tone={presentation.tone} />
+              <h3
+                className={cn(
+                  "text-lg font-semibold",
+                  TONE_TEXT_CLASS[presentation.tone]
+                )}
+              >
+                {presentation.title}
+              </h3>
+            </div>
+            {isDelivered ? (
+              <div className="flex flex-col items-start gap-2 ps-10">
+                <button
+                  type="button"
+                  disabled={isPreparingConfirmation || isStartingNewFax}
+                  aria-busy={isPreparingConfirmation}
+                  onClick={handleDownloadConfirmation}
+                  className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-medium text-success underline decoration-success/40 underline-offset-4 transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40 disabled:cursor-default disabled:opacity-60"
+                >
+                  {isPreparingConfirmation ? (
+                    <Spinner className="size-3.5" />
+                  ) : (
+                    <Download aria-hidden="true" className="size-3.5" />
+                  )}
+                  <span aria-live="polite">
+                    {isPreparingConfirmation ? "מכינים את האישור…" : "הורדת אישור מסירה"}
+                  </span>
+                </button>
+                {confirmationError ? (
+                  <p role="alert" className="text-sm text-destructive">
+                    {confirmationError}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </div>
 
           {/* A failure with no transmitted pages hides the page row. Partial
@@ -177,85 +244,22 @@ export function FaxDeliveryStatusStep({
   )
 }
 
-/** Offers confirmation download and a new session only after successful delivery. */
-function FaxSuccessActions({
-  isStartingNewFax,
-  onStartNewFax,
-}: {
-  isStartingNewFax: boolean
-  onStartNewFax: () => void
-}) {
-  const [isPreparingConfirmation, setIsPreparingConfirmation] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+/** Generates the current session's PDF and starts its attachment download. */
+async function downloadDeliveryConfirmation(): Promise<void> {
+  // The cookie identifies the delivered fax. The request waits for its Workflow
+  // to prepare the PDF; the browser receives only the signed download URL.
+  const response = await fetch("/api/session/delivery-confirmation", {
+    method: "POST",
+  })
 
-  async function downloadConfirmation() {
-    setIsPreparingConfirmation(true)
-    setError(null)
-
-    try {
-      // The cookie identifies the delivered fax. This request waits while the
-      // Workflow prepares and stores the PDF, then returns its signed R2 URL.
-      const response = await fetch("/api/session/delivery-confirmation", {
-        method: "POST",
-      })
-
-      if (!response.ok) {
-        throw new Error("Could not prepare delivery confirmation.")
-      }
-
-      const { url } = (await response.json()) as { url: string }
-      // R2's Content-Disposition: attachment starts a download. A save dialog
-      // depends on browser settings; using this tab avoids popup blockers.
-      window.location.assign(url)
-    } catch {
-      setError("לא הצלחנו להוריד את אישור המסירה. נסו שוב.")
-    } finally {
-      setIsPreparingConfirmation(false)
-    }
+  if (!response.ok) {
+    throw new Error("Could not prepare delivery confirmation.")
   }
 
-  return (
-    <div className="flex flex-col items-end gap-2 max-[23rem]:items-stretch">
-      <div className="flex flex-row flex-wrap items-center justify-end gap-2 max-[23rem]:flex-col max-[23rem]:items-stretch">
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={isPreparingConfirmation || isStartingNewFax}
-          aria-busy={isPreparingConfirmation}
-          onClick={downloadConfirmation}
-          className="min-[499px]:grow"
-        >
-          {isPreparingConfirmation ? (
-            <Spinner data-icon="inline-start" />
-          ) : (
-            <Download data-icon="inline-start" />
-          )}
-          {isPreparingConfirmation ? "מכינים את האישור…" : "הורדת אישור מסירה"}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={isStartingNewFax || isPreparingConfirmation}
-          onClick={onStartNewFax}
-          className="min-[499px]:grow"
-        >
-          {isStartingNewFax ? (
-            <Spinner data-icon="inline-start" />
-          ) : (
-            <Plus data-icon="inline-start" />
-          )}
-          שליחת פקס נוסף
-        </Button>
-      </div>
-      {error ? (
-        <p role="alert" className="max-w-64 text-end text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  )
+  const { url } = (await response.json()) as { url: string }
+  // R2 supplies Content-Disposition: attachment. Browser settings determine
+  // whether downloading shows a save dialog; this does not open a popup.
+  window.location.assign(url)
 }
 
 type FaxFailureAction = "retry" | "editNumber" | "editDocument"
