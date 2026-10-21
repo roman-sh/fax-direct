@@ -186,9 +186,9 @@ export class DocumentPreparationWorkflow extends WorkflowEntrypoint<
             break
 
           case "document":
-            // DOCX is currently the only accepted non-image conversion format.
+            // DOCX and XLSX use CloudConvert's default document print layout.
             await step.do(
-              "start-docx-to-pdf-conversion",
+              `start-${format.ext}-to-pdf-conversion`,
               {
                 retries: { limit: 0, delay: 0 },
               },

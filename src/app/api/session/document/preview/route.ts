@@ -31,7 +31,7 @@ export async function POST(): Promise<Response> {
     const session = await env.FAX_SESSIONS.getByName(sessionId).getSession()
     const document = session.document
 
-    // Images and DOCX become PDFs before reaching `ready`. Never expose the
+    // All non-PDF uploads become PDFs before reaching `ready`. Never expose the
     // original upload while it is still being converted or after it failed.
     if (
       document?.status !== DOCUMENT_STATUS.ready ||

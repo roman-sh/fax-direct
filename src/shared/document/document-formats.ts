@@ -7,6 +7,7 @@ export const ACCEPTED_DOCUMENT_FORMATS = [
   "jpeg",
   "png",
   "docx",
+  "xlsx",
 ] as const
 
 /** Returns the lowercase extension without its leading dot. */

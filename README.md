@@ -230,8 +230,11 @@ write URL or R2 credentials to the client. Responses use `Cache-Control:
 no-store`. Closing aborts an unfinished request; reopening requests a fresh URL.
 
 The prepared PDF is the object used for fax delivery, including conversion
-output for images and DOCX. A signed URL grants anyone holding it temporary
-read access to that object; it is not tied to the browser cookie after issuance.
+output for images, DOCX and XLSX. Excel uploads use CloudConvert's default print
+layout, without image-style A4 fitting; legacy XLS files are not accepted. The
+converted PDF is subject to the existing page limit. A signed URL grants anyone
+holding it temporary read access to that object; it is not tied to the browser
+cookie after issuance.
 The URL does not extend R2 retention: deletion makes the PDF unavailable before
 the URL expires. Replacing the document under the same R2 key also changes what
 that URL reads.
