@@ -3,7 +3,7 @@
  * The session's Durable Object separately owns the live browser-facing state.
  */
 import { sql } from "drizzle-orm"
-import { check, index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
+import { check, integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
 
 import {
   PAYMENT_STATUS,
@@ -14,10 +14,10 @@ import {
 export const paymentTable = sqliteTable(
   "payments",
   {
-    /** Owning fax session; multiple sales may belong to the same session. */
-    sessionId: text("session_id").notNull(),
+    /** Fax Direct session and PayMe transaction identifier. */
+    sessionId: text("session_id").primaryKey(),
     /** Unique sale identifier assigned by PayMe. */
-    payMeSaleId: text("payme_sale_id").primaryKey(),
+    payMeSaleId: text("payme_sale_id").notNull().unique(),
     /** Numeric sale code assigned by PayMe. */
     payMeSaleCode: integer("payme_sale_code").notNull(),
     /** Hosted PayMe page displayed to the customer. */
@@ -47,7 +47,6 @@ export const paymentTable = sqliteTable(
       .default(sql`CURRENT_TIMESTAMP`),
   },
   (table) => [
-    index("payments_session_id_idx").on(table.sessionId),
     check("payments_positive_amount", sql`${table.amountMinorUnits} > 0`),
     check(
       "payments_status",

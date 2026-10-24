@@ -22,13 +22,6 @@
       "when": 1790461404048,
       "tag": "0002_abnormal_catseye",
       "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "6",
-      "when": 1792875933653,
-      "tag": "0003_payments_by_sale",
-      "breakpoints": true
     }
   ]
 }
