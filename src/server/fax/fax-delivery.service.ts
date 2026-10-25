@@ -1,8 +1,10 @@
+import { env } from "cloudflare:workers"
+
 import type { FaxDeliveryWorkflowParams } from "@/server/fax/fax-delivery.workflow"
 import type { FaxSessionData } from "@/shared/session/fax-session.types"
 
 /**
- * Starts one delivery attempt — the initial paid delivery and every manual
+ * Starts one delivery attempt — the initial delivery and every manual
  * retry go through this same path. The Durable Object atomically initializes
  * the attempt as `preparing` before any Workflow exists, so concurrent calls
  * cannot start two deliveries. Its number makes the instance id deterministic,
@@ -11,7 +13,6 @@ import type { FaxSessionData } from "@/shared/session/fax-session.types"
  * Returns null when the session may not start an attempt.
  */
 export async function scheduleFaxDelivery(
-  env: CloudflareEnv,
   sessionId: string
 ): Promise<FaxSessionData | null> {
   const attempt = await env.FAX_SESSIONS

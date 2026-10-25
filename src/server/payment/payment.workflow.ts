@@ -1,10 +1,11 @@
 /**
- * Owns sale creation, webhook-driven payment confirmation, and delivery kickoff.
+ * Owns sale creation, webhook-driven payment confirmation, and conversion reporting.
  *
  * The endpoint establishes one instance per browser session. Durable steps
  * load the server-owned checkout inputs, create the hosted PayMe sale, and
  * persist its provider details before they are published to the browser, then
- * wait for a successful webhook before marking the session paid and sending.
+ * wait for a successful webhook before marking the session paid. This Workflow
+ * does not start fax delivery.
  */
 import {
   WorkflowEntrypoint,
@@ -15,7 +16,6 @@ import currency from "currency.js"
 
 import { reportGoogleAdsConversion } from "@/server/analytics/google-ads.service"
 import { getMarketConfig } from "@/server/config/market-config.service"
-import { scheduleFaxDelivery } from "@/server/fax/fax-delivery.service"
 import {
   PayMeService,
   type GeneratePayMeSaleInput,
@@ -123,7 +123,7 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
     const paymentCompleted = await step.waitForEvent(
       "wait-for-payment-completed",
       {
-        // Default timeout: 24 hours from this wait; expiry stops delivery.
+        // Default timeout: 24 hours from this wait; expiry ends payment waiting.
         type: PAYMENT_COMPLETED_EVENT,
       }
     )
@@ -134,10 +134,6 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
 
     await step.do("publish-payment-paid", async () => {
       await this.env.FAX_SESSIONS.getByName(sessionId).confirmPayment()
-    })
-
-    await step.do("start-fax-delivery", async () => {
-      await scheduleFaxDelivery(this.env, sessionId)
     })
 
     try {
@@ -161,7 +157,7 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
         return result
       })
     } catch (error) {
-      // Delivery has already started; exhausted reporting retries must not fail it.
+      // Payment is already recorded; exhausted reporting retries must not undo it.
       console.error("Could not report Google Ads conversion:", error)
     }
 

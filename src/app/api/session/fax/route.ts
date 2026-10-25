@@ -1,12 +1,11 @@
 /**
- * Manually retries a failed fax for the signed browser session.
+ * Starts an initial fax delivery or a manual retry for the signed browser
+ * session; no request body is needed. Both use the existing delivery helper,
+ * which checks the session and schedules the fax-delivery Workflow.
  *
- * The Durable Object authorizes the retry (paid session, final failure,
- * document and recipient present) and atomically initializes the next attempt,
- * so a double click or second tab cannot start two deliveries.
+ * The response returns the preparing session, not a delivery confirmation;
+ * later session updates carry the actual fax progress.
  */
-import { getCloudflareContext } from "@opennextjs/cloudflare"
-
 import { scheduleFaxDelivery } from "@/server/fax/fax-delivery.service"
 import { getOrCreateFaxBrowserSession } from "@/server/session/fax-browser-session.service"
 
@@ -15,13 +14,12 @@ export const runtime = "nodejs"
 export async function POST(): Promise<Response> {
   try {
     const { sessionId } = await getOrCreateFaxBrowserSession()
-    const { env } = getCloudflareContext()
-    const session = await scheduleFaxDelivery(env, sessionId)
+    const session = await scheduleFaxDelivery(sessionId)
 
     if (!session) {
       return errorResponse(
-        "RETRY_NOT_AVAILABLE",
-        "אין פקס שממתין לשליחה חוזרת.",
+        "FAX_NOT_AVAILABLE",
+        "לא ניתן להתחיל את השליחה במצב הנוכחי.",
         409
       )
     }
@@ -32,10 +30,10 @@ export async function POST(): Promise<Response> {
       },
     })
   } catch (error) {
-    console.error("Could not retry fax delivery:", error)
+    console.error("Could not start fax delivery:", error)
     return errorResponse(
-      "RETRY_FAILED",
-      "לא הצלחנו להתחיל שליחה חוזרת. נסו שוב.",
+      "FAX_SEND_FAILED",
+      "לא הצלחנו להתחיל את השליחה. נסו שוב.",
       503
     )
   }

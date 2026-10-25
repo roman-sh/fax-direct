@@ -22,7 +22,7 @@ export function useFaxRetry() {
     setState({ status: "starting" })
 
     try {
-      const response = await fetch("/api/session/fax/retry", {
+      const response = await fetch("/api/session/fax", {
         method: "POST",
       })
       const result = (await response.json()) as
