@@ -1,56 +1,29 @@
 /**
- * Starts an initial fax delivery or a manual retry for the signed browser
- * session; no request body is needed. Both use the existing delivery helper,
- * which checks the session and schedules the fax-delivery Workflow.
+ * Starts the first fax delivery for the signed browser session; no request body
+ * is needed. This route creates the fax-delivery Workflow and never restarts
+ * one. Manual resending uses POST /api/session/fax/retry instead.
  *
- * The response returns the preparing session, not a delivery confirmation;
+ * The empty response acknowledges scheduling, not a delivery confirmation;
  * later session updates carry the actual fax progress.
  */
 import { scheduleFaxDelivery } from "@/server/fax/fax-delivery.service"
 import { getOrCreateFaxBrowserSession } from "@/server/session/fax-browser-session.service"
 
-export const runtime = "nodejs"
-
 export async function POST(): Promise<Response> {
   try {
     const { sessionId } = await getOrCreateFaxBrowserSession()
-    const session = await scheduleFaxDelivery(sessionId)
+    await scheduleFaxDelivery(sessionId)
 
-    if (!session) {
-      return errorResponse(
-        "FAX_NOT_AVAILABLE",
-        "לא ניתן להתחיל את השליחה במצב הנוכחי.",
-        409
-      )
-    }
-
-    return Response.json(session, {
+    return new Response(null, {
+      status: 204,
       headers: {
         "Cache-Control": "no-store",
       },
     })
   } catch (error) {
+    // Keep the original details in server logs. Let a generic error propagate
+    // to Next.js; the frontend handles the failed response without classifying it.
     console.error("Could not start fax delivery:", error)
-    return errorResponse(
-      "FAX_SEND_FAILED",
-      "לא הצלחנו להתחיל את השליחה. נסו שוב.",
-      503
-    )
+    throw new Error("Could not start fax delivery.")
   }
-}
-
-function errorResponse(
-  code: string,
-  message: string,
-  status: number
-): Response {
-  return Response.json(
-    { code, message },
-    {
-      status,
-      headers: {
-        "Cache-Control": "no-store",
-      },
-    }
-  )
 }

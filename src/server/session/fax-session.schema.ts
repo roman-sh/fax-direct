@@ -63,7 +63,7 @@ export const faxSessionTable = sqliteTable(
     faxError: text("fax_error", {
       enum: FAX_FAILURE_SEMANTIC_CODES,
     }),
-    // Counts started deliveries (initial = 1) and numbers their Workflow ids.
+    // Legacy column retained for existing databases; no longer read or updated.
     deliveryAttempt: integer("delivery_attempt")
       .notNull()
       .default(0),
@@ -107,7 +107,7 @@ export const faxSessionTable = sqliteTable(
     ),
     check(
       "fax_session_fax_status",
-      sql`${table.faxStatus} IS NULL OR ${table.faxStatus} IN ('preparing', 'queued', 'sending', 'finalizing', 'service_delayed', 'delivered', 'failed')`
+      sql`${table.faxStatus} IS NULL OR ${table.faxStatus} IN ('queued', 'sending', 'finalizing', 'service_delayed', 'delivered', 'failed')`
     ),
     check(
       "fax_session_fax_pages_sent",

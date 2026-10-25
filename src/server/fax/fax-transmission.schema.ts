@@ -12,8 +12,7 @@ export const faxTransmissionTable = sqliteTable(
   {
     transactionId: text("transaction_id").primaryKey(),
     sessionId: text("session_id").notNull(),
-    // Which session delivery attempt owns this transaction. Polling results
-    // update the session only while this is still the current attempt.
+    // Legacy column retained for existing databases; no longer used by delivery.
     deliveryAttempt: integer("delivery_attempt")
       .notNull()
       .default(1),

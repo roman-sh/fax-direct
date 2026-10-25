@@ -1,53 +1,50 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
-import type { FaxSessionData } from "@/shared/session/fax-session.types"
+import type { FaxSessionFax } from "@/shared/session/fax-session.types"
 
 export type FaxRetryState =
   | { status: "idle" }
   | { status: "starting" }
   | { status: "error"; message: string }
 
-type ErrorResponse = {
-  message?: string
-}
-
-/** Starts a manual retry and returns its authoritative preparing session. */
-export function useFaxRetry() {
+/** Disables retry locally until a fresh delivery snapshot or a request error. */
+export function useFaxRetry(fax: FaxSessionFax | null) {
   const [state, setState] =
     useState<FaxRetryState>({ status: "idle" })
+  const faxAtStart = useRef(fax)
 
-  async function retry(): Promise<FaxSessionData | null> {
+  useEffect(() => {
+    if (state.status === "starting" && fax !== faxAtStart.current) {
+      // Submission can fail before `queued`. A fresh `failed` snapshot also
+      // ends loading, but the snapshot present at click time must not do so.
+      setState({ status: "idle" })
+    }
+  }, [fax, state.status])
+
+  async function retry(): Promise<void> {
+    faxAtStart.current = fax
     setState({ status: "starting" })
 
     try {
-      const response = await fetch("/api/session/fax", {
+      const response = await fetch("/api/session/fax/retry", {
         method: "POST",
       })
-      const result = (await response.json()) as
-        | ErrorResponse
-        | FaxSessionData
-
+      // Next.js may return an empty or non-JSON error response. Check success
+      // without parsing; all failures use the same friendly message below.
       if (!response.ok) {
-        throw new Error(
-          "message" in result && result.message
-            ? result.message
-            : "לא הצלחנו להתחיל שליחה חוזרת. נסו שוב."
-        )
+        throw new Error("Fax retry request failed.")
       }
 
-      setState({ status: "idle" })
-      return result as FaxSessionData
-    } catch (error) {
+      // HTTP success acknowledges scheduling, not submission. Keep loading until
+      // the DO publishes delivery progress or failure. Loading is local to this
+      // mounted view and is not persisted across page refreshes.
+    } catch {
       setState({
         status: "error",
-        message:
-          error instanceof Error
-            ? error.message
-            : "לא הצלחנו להתחיל שליחה חוזרת. נסו שוב.",
+        message: "לא הצלחנו להתחיל שליחה חוזרת. נסו שוב.",
       })
-      return null
     }
   }
 

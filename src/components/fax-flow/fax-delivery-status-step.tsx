@@ -221,14 +221,14 @@ export function FaxDeliveryStatusStep({
             ) : null}
           </div>
 
-          {/* A failure with no transmitted pages hides the page row. Partial
+          {/* A failure with zero or unknown sent pages hides the page row. Partial
               transmission retains the count and bar so the user can see how
               much was sent; shared presentation never changes this rule. */}
           <DocumentDetails
             fileSummary={fileSummary}
             recipientSummary={recipientSummary}
             pageDetails={
-              !isFailed || (fax?.pagesSent ?? 0) > 0 ? (
+              !isFailed || (fax.pagesSent !== null && fax.pagesSent > 0) ? (
                 <FaxPageProgress
                   fax={fax}
                   pageCount={pageCount}
@@ -493,12 +493,6 @@ function getDeliveryPresentation(
   }
 
   switch (fax.status) {
-    case FAX_STATUS.PREPARING:
-      return {
-        tone: "active",
-        title: "מכינים את המסמך",
-        description: activeDescription,
-      }
     case FAX_STATUS.QUEUED:
       return {
         tone: "active",
@@ -570,7 +564,7 @@ function FaxPageProgress({
   pageCount: number | null
   tone: DeliveryTone
 }) {
-  const pagesSent = fax?.pagesSent ?? 0
+  const pagesSent = fax?.pagesSent
   // Before the provider reports totals, fall back to the stored page count so
   // the counter never shows "0 / 0" for a known document.
   const pagesTotal =
@@ -580,17 +574,17 @@ function FaxPageProgress({
   // Full pages never imply delivery; only the delivered status fills the bar
   // with the success color, keeping "2/2 finalizing" distinct from delivered.
   const percent =
-    fax?.status === FAX_STATUS.DELIVERED
-      ? 100
-      : pagesTotal > 0
-        ? Math.min((pagesSent / pagesTotal) * 100, 100)
-        : 0
+    pagesSent == null || pagesTotal <= 0
+      ? null
+      : fax?.status === FAX_STATUS.DELIVERED
+        ? 100
+        : Math.min((pagesSent / pagesTotal) * 100, 100)
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         <bdi dir="ltr" className="font-medium tabular-nums">
-          {pagesSent} / {pagesTotal > 0 ? pagesTotal : "—"}
+          {pagesSent ?? "—"} / {pagesTotal > 0 ? pagesTotal : "—"}
         </bdi>
         {showDuration && (
           <span className="inline-flex items-center gap-1.5 text-muted-foreground">
@@ -605,25 +599,27 @@ function FaxPageProgress({
           </span>
         )}
       </div>
-      <div
-        role="progressbar"
-        aria-label="התקדמות שליחת העמודים"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(percent)}
-        className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
-      >
+      {percent !== null ? (
         <div
-          className={cn(
-            "h-full rounded-full transition-[width] duration-500 ease-out",
-            TONE_BAR_CLASS[tone],
-            // A full bar during finalizing keeps breathing so the wait for
-            // provider confirmation does not look like a stall.
-            fax?.status === FAX_STATUS.FINALIZING && "animate-pulse"
-          )}
-          style={{ width: `${percent}%` }}
-        />
-      </div>
+          role="progressbar"
+          aria-label="התקדמות שליחת העמודים"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(percent)}
+          className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+        >
+          <div
+            className={cn(
+              "h-full rounded-full transition-[width] duration-500 ease-out",
+              TONE_BAR_CLASS[tone],
+              // A full bar during finalizing keeps breathing so the wait for
+              // provider confirmation does not look like a stall.
+              fax?.status === FAX_STATUS.FINALIZING && "animate-pulse"
+            )}
+            style={{ width: `${percent}%` }}
+          />
+        </div>
+      ) : null}
     </div>
   )
 }

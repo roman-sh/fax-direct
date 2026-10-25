@@ -117,7 +117,9 @@ export type FaxFailureSemanticCode =
  */
 export type FaxSessionFax = {
   status: FaxProgressStatus
-  pagesSent: number
+  // A submission failure can occur before any sent-page count is available.
+  // null means unknown, not that InterFAX confirmed zero pages were sent.
+  pagesSent: number | null
   pagesSubmitted: number
   error: FaxFailureSemanticCode | null
 }
@@ -128,14 +130,6 @@ export type FaxSessionData = {
   payment: FaxSessionPayment | null
   quote: FaxSessionQuote | null
   recipient: FaxSessionRecipient | null
-  /**
-   * How many deliveries this session has started. Zero until the first one is
-   * claimed, and incremented in the same write that sets `preparing`, so a
-   * null `fax` alongside a non-zero count can only mean an attempt was cleared
-   * by editing the document or the recipient after a failure — the one state
-   * that asks the customer to send again rather than to pay.
-   */
-  deliveryAttempt: number
 }
 
 export const EMPTY_FAX_SESSION_DATA: FaxSessionData = {
@@ -144,5 +138,4 @@ export const EMPTY_FAX_SESSION_DATA: FaxSessionData = {
   payment: null,
   quote: null,
   recipient: null,
-  deliveryAttempt: 0,
 }

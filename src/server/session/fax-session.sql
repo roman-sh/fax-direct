@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS `fax_session` (
 	CONSTRAINT "fax_session_document_status_consistency" CHECK ((`document_status` = 'failed' AND `document_error` IS NOT NULL) OR (`document_status` IS NULL OR `document_status` != 'failed') AND `document_error` IS NULL),
 	CONSTRAINT "fax_session_quote_currency" CHECK (`quote_currency` IS NULL OR `quote_currency` = 'ILS'),
 	CONSTRAINT "fax_session_payment_status" CHECK (`payment_status` IS NULL OR `payment_status` IN ('initiated', 'pending', 'paid', 'failed')),
-	CONSTRAINT "fax_session_fax_status" CHECK (`fax_status` IS NULL OR `fax_status` IN ('preparing', 'queued', 'sending', 'finalizing', 'service_delayed', 'delivered', 'failed')),
+	CONSTRAINT "fax_session_fax_status" CHECK (`fax_status` IS NULL OR `fax_status` IN ('queued', 'sending', 'finalizing', 'service_delayed', 'delivered', 'failed')),
 	CONSTRAINT "fax_session_fax_pages_sent" CHECK (`fax_pages_sent` IS NULL OR `fax_pages_sent` >= 0),
 	CONSTRAINT "fax_session_fax_pages_submitted" CHECK (`fax_pages_submitted` IS NULL OR `fax_pages_submitted` >= 0),
 	CONSTRAINT "fax_session_fax_page_progress" CHECK (`fax_pages_sent` IS NULL OR `fax_pages_submitted` IS NULL OR `fax_pages_sent` <= `fax_pages_submitted`),

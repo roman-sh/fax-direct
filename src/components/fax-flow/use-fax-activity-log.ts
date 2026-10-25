@@ -57,15 +57,17 @@ export function useFaxActivityLog(
 
     const messages: string[] = []
     const previousPagesSent = previousFax?.pagesSent ?? 0
-    const pagesAdvanced = fax !== null && fax.pagesSent > previousPagesSent
+    const pagesSent = fax?.pagesSent
+    // Unknown progress is not a zero-page report and adds no page-count line.
+    const pagesAdvanced = pagesSent != null && pagesSent > previousPagesSent
 
     // Page progress and delivery state are independent facts. InterFAX may
     // report the final page in the same snapshot that confirms delivery, so
     // record the page first instead of letting the terminal status hide it.
-    if (pagesAdvanced) {
+    if (pagesAdvanced && fax) {
       messages.push(
         formatFaxPageProgressMessage(
-          fax.pagesSent,
+          pagesSent,
           fax.pagesSubmitted,
           formatters
         )

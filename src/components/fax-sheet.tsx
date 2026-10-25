@@ -118,14 +118,11 @@ function HydratedFaxFlow({
   // ever disagrees with an existing fax record.
   const isDeliveryPhase =
     session.payment?.status === PAYMENT_STATUS.paid || session.fax !== null
-  // A paid session with no delivery and a non-zero attempt count can only mean
-  // the customer answered a failure by editing the document or the number,
-  // which cleared it. The summary returns so they can review what changed and
-  // send again; nothing is charged, because the session is already paid.
+  // A paid session without a fax can send without paying again, including when
+  // editing the document or recipient cleared a previous delivery failure.
   const isAwaitingResend =
     session.payment?.status === PAYMENT_STATUS.paid &&
-    session.fax === null &&
-    session.deliveryAttempt > 0
+    session.fax === null
   // A final failure reopens editing. Keep it open while a replacement is being
   // validated, even after accepting it clears the failed delivery record.
   const isDeliveryLocked =
@@ -160,7 +157,7 @@ function HydratedFaxFlow({
     payment.state.status === "starting" ||
     session.payment?.status === PAYMENT_STATUS.initiated
   const recipientSave = useRecipientSave()
-  const faxRetry = useFaxRetry()
+  const faxRetry = useFaxRetry(session.fax)
   const { file, selection, selectFile } = useDocumentSelection({
     maxFileBytes,
   })
@@ -299,11 +296,7 @@ function HydratedFaxFlow({
       return
     }
 
-    const updatedSession = await faxRetry.retry()
-
-    if (updatedSession) {
-      onSessionChange(updatedSession)
-    }
+    await faxRetry.retry()
   }
 
   return (

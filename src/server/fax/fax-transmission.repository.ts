@@ -1,7 +1,7 @@
 /**
  * Provides the application's typed read/write boundary for fax transmission
- * records in D1. Submission creates rows here; the polling coordinator later
- * finds active rows and applies normalized InterFAX progress updates.
+ * records in D1. The delivery Workflow creates and finalizes rows; the polling
+ * coordinator finds active rows and persists intermediate InterFAX progress.
  */
 import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/d1"
@@ -16,7 +16,6 @@ type FaxTransmissionDatabase = ReturnType<typeof createFaxTransmissionDatabase>
 export type CreateFaxTransmission = {
   transactionId: string
   sessionId: string
-  deliveryAttempt: number
   pagesSubmitted: number
   pagesSent: number
   submittedAt: string
@@ -87,7 +86,6 @@ export class FaxTransmissionRepository {
     if (
       !existing ||
       existing.sessionId !== transmission.sessionId ||
-      existing.deliveryAttempt !== transmission.deliveryAttempt ||
       existing.submittedAt !== transmission.submittedAt
     ) {
       throw new Error(

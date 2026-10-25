@@ -21,7 +21,6 @@ export type FaxUiLocale = "he-IL" | "en-US"
  */
 export type FaxProgressMessageKey =
   | "paymentPaid"
-  | "preparing"
   | "queued"
   | "sendingConnecting"
   | "sendingProgress"
@@ -43,7 +42,6 @@ const TEMPLATES_BY_LOCALE: Record<FaxUiLocale, FaxMessageTemplates> = {
   "he-IL": {
     progress: {
       paymentPaid: "התשלום התקבל. מתחילים את השליחה.",
-      preparing: "מכינים את המסמך לשליחה.",
       // The subject stays "המסמך" for the whole run-up to dialling. Calling it
       // "הפקס" here, and saying it had been received, read as though it had
       // already reached the recipient — a line before we have dialled at all.
@@ -101,7 +99,6 @@ const TEMPLATES_BY_LOCALE: Record<FaxUiLocale, FaxMessageTemplates> = {
   "en-US": {
     progress: {
       paymentPaid: "Payment received. Starting the fax delivery.",
-      preparing: "Preparing the document for delivery.",
       queued: "The document is queued for delivery.",
       sendingConnecting: "The document is being transmitted now.",
       sendingProgress: `{pagesSent, plural,
@@ -229,12 +226,10 @@ export function formatFaxSnapshotMessage(
   }
 
   switch (fax.status) {
-    case FAX_STATUS.PREPARING:
-      return String(progressStatusToMessageMap.preparing.format())
     case FAX_STATUS.QUEUED:
       return String(progressStatusToMessageMap.queued.format())
     case FAX_STATUS.SENDING:
-      if (fax.pagesSent > 0) {
+      if (fax.pagesSent !== null && fax.pagesSent > 0) {
         return formatFaxPageProgressMessage(
           fax.pagesSent,
           fax.pagesSubmitted,

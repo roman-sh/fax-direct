@@ -28,8 +28,6 @@ export const PAYMENT_STATUS = paymentStatusSchema.enum
  * than exposing InterFAX's numeric lifecycle codes to the client.
  */
 export const FAX_STATUS = {
-  // The paid delivery Workflow is reading the PDF and submitting it to InterFAX.
-  PREPARING: "preparing",
   // InterFAX accepted the submission, but the first provider poll has not run yet.
   QUEUED: "queued",
   // InterFAX is processing the fax and has not yet sent every submitted page.
@@ -46,7 +44,6 @@ export const FAX_STATUS = {
 
 /** Runtime list used by persistence validation and other status boundaries. */
 export const FAX_PROGRESS_STATUSES = [
-  FAX_STATUS.PREPARING,
   FAX_STATUS.QUEUED,
   FAX_STATUS.SENDING,
   FAX_STATUS.FINALIZING,

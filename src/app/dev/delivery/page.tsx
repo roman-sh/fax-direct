@@ -36,13 +36,8 @@ const PROGRESS_CASES: {
 }[] = [
   {
     label: "fax: null",
-    note: "The 111ms after payment, before the delivery attempt is initialized.",
+    note: "No provider status yet, while the document is loaded and submitted.",
     fax: null,
-  },
-  {
-    label: "preparing",
-    note: "Reading the PDF and submitting it.",
-    fax: fax(FAX_STATUS.PREPARING, 0, 2),
   },
   {
     label: "queued",
@@ -84,8 +79,13 @@ const PROGRESS_CASES: {
 const FAILURE_CASES: {
   code: FaxFailureSemanticCode
   note: string
-  pagesSent: number
+  pagesSent: number | null
 }[] = [
+  {
+    code: "UNKNOWN_FAILURE",
+    note: "Submission failed before page progress was known; no page row or invented zero.",
+    pagesSent: null,
+  },
   {
     code: "CONNECTION_FAILED",
     note: "Retry leads, edit offered. The case a voice line actually produces.",

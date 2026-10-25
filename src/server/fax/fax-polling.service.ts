@@ -1,8 +1,12 @@
 /**
- * Polls every active InterFAX transaction as one batch, then synchronizes its
- * public session projection and provider facts. Timing belongs to the separate
- * polling coordinator; this service performs one complete polling pass only.
+ * Polls active InterFAX transactions as one batch. Intermediate progress goes
+ * to D1 and the session DO; final results go to the fax-delivery Workflow for
+ * durable finalization. The polling coordinator owns alarm scheduling.
  */
+import {
+  FAX_DELIVERY_COMPLETED_EVENT,
+  type FaxDeliveryCompletedPayload,
+} from "@/server/fax/fax-delivery.constants"
 import {
   isUndocumentedFailureStatus,
   mapInterfaxFaxToSessionFax,
@@ -20,6 +24,7 @@ type FaxPollingEnvironment = Pick<
   CloudflareEnv,
   | "APP_DATABASE"
   | "FAX_SESSIONS"
+  | "FAX_DELIVERY_WORKFLOW"
   | "INTERFAX_USERNAME"
   | "INTERFAX_PASSWORD"
 >
@@ -31,7 +36,8 @@ export function createFaxPollingService(
   return new FaxPollingService(
     new FaxTransmissionRepository(env.APP_DATABASE),
     createInterfaxService(env),
-    env.FAX_SESSIONS
+    env.FAX_SESSIONS,
+    env.FAX_DELIVERY_WORKFLOW
   )
 }
 
@@ -40,7 +46,8 @@ export class FaxPollingService {
   constructor(
     private readonly transmissions: FaxTransmissionRepository,        // D1 rows
     private readonly interfax: InterfaxService,                       // The InterFAX API client
-    private readonly sessions: FaxPollingEnvironment["FAX_SESSIONS"]  // durable object's data
+    private readonly sessions: FaxPollingEnvironment["FAX_SESSIONS"], // durable object's data
+    private readonly deliveryWorkflows: FaxPollingEnvironment["FAX_DELIVERY_WORKFLOW"]
   ) {}
 
   /**
@@ -96,9 +103,9 @@ export class FaxPollingService {
   }
 
   /**
-   * Applies one provider result. The session is deliberately written first:
-   * if a final D1 row were written first and the session RPC then failed, that
-   * row would leave the active query and the browser could stay stale forever.
+   * Persists intermediate progress and signals final results. Only the delivery
+   * Workflow marks D1 final, so polling continues until that durable write
+   * succeeds. A failed signal leaves the row active for the next polling pass.
    */
   private async synchronizeTransmission(
     transmission: FaxTransmissionRow,
@@ -114,28 +121,34 @@ export class FaxPollingService {
       })
     }
 
-    const nextSessionFax = mapInterfaxFaxToSessionFax(providerFax)
+    const faxState = mapInterfaxFaxToSessionFax(providerFax)
 
-    // Every poll refreshes the browser-facing state and broadcasts a snapshot.
-    // Besides keeping the flow straightforward, this periodically reconciles
-    // the session if a previous WebSocket update was not observed by a client.
-    // The Durable Object drops the write (returns null) when this transaction
-    // belongs to a superseded attempt — a manual retry may have started while
-    // this provider result was in flight. The D1 row is still updated below:
-    // it records per-transaction provider facts, and a final status must leave
-    // the active polling set either way.
+    // InterFAX uses 0 for delivery, positive codes for final failure, and
+    // negative codes for ongoing processing/transmission.
+    if (providerFax.status >= 0) {
+      // The Workflow owns both final writes. Include D1 provider facts as well
+      // as the browser-facing result; it already knows its transaction ID.
+      const workflow = await this.deliveryWorkflows.get(transmission.sessionId)
+      await workflow.sendEvent({
+        type: FAX_DELIVERY_COMPLETED_EVENT,
+        payload: {
+          transmission: transmissionUpdate,
+          fax: faxState,
+        } satisfies FaxDeliveryCompletedPayload,
+      })
+      logFinalProviderDiagnostics(transmission, providerFax)
+      return
+    }
+
+    // Intermediate updates reach the browser without waking the Workflow.
+    // Save the DO first so a failed notification can be retried by polling.
     await this.sessions
       .getByName(transmission.sessionId)
-      .updateFax(nextSessionFax, transmission.deliveryAttempt)
-
+      .updateFax(faxState)
     await this.transmissions.update(
       transmission.transactionId,
       transmissionUpdate
     )
-
-    if (providerFax.status >= 0) {
-      logFinalProviderDiagnostics(transmission, providerFax)
-    }
   }
 }
 

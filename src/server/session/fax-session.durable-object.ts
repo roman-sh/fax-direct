@@ -101,7 +101,6 @@ export class FaxSession extends DurableObject<CloudflareEnv> {
       payment: paymentFromRow(row),
       quote: quoteFromRow(row),
       recipient: recipientFromRow(row),
-      deliveryAttempt: row.deliveryAttempt,
     }
   }
 
@@ -208,10 +207,7 @@ export class FaxSession extends DurableObject<CloudflareEnv> {
    * Columns that retire a finally failed delivery, or none when there is
    * nothing to retire. Editing the document or the recipient answers the
    * failure, so leaving the old result on screen would keep complaining about
-   * something the customer has already corrected. The attempt counter is
-   * deliberately untouched: it still numbers the next Workflow instance, and a
-   * null fax beside a non-zero count is what tells the card to offer sending
-   * again rather than paying again.
+   * something the customer has already corrected. Payment remains unchanged.
    */
   private clearFailedDelivery(): Partial<FaxSessionRow> {
     const row = this.db
@@ -465,108 +461,37 @@ export class FaxSession extends DurableObject<CloudflareEnv> {
   }
 
   /**
-   * Initializes the session state for one fax-delivery attempt.
-   *
-   * A paid session with a document and recipient may start its first delivery
-   * or retry a failed one. Initialization increments the attempt number, resets
-   * earlier progress and errors, changes the fax status to `preparing`, and
-   * publishes the updated session to connected browsers.
-   *
-   * When the session is already `preparing`, the existing attempt is returned
-   * unchanged. This lets the caller safely repeat deterministic Workflow
-   * creation if an earlier creation request failed. Other active or completed
-   * delivery states return null because no new Workflow should be created.
+   * Starts fresh counters for a new fax-delivery Workflow run. The document
+   * total is known; sent progress is unknown until this run publishes it.
+   * Leave status/error unchanged until `queued` or `failed` replaces them.
+   * Deliberately do not broadcast: this is internal setup, not a delivery
+   * result, and must not release the browser's local send/retry loading flag.
    */
-  async initializeDeliveryAttempt(): Promise<{
-    number: number
-    session: FaxSessionData
-  } | null> {
-    const row = this.db
-      .select()
-      .from(faxSessionTable)
+  async resetFaxProgress(pagesSubmitted: number): Promise<void> {
+    this.db
+      .update(faxSessionTable)
+      .set({
+        faxPagesSent: null,
+        faxPagesSubmitted: pagesSubmitted,
+        updatedAt: sql`CURRENT_TIMESTAMP`,
+      })
       .where(eq(faxSessionTable.id, SESSION_ROW_ID))
-      .get()
-
-    if (!row) {
-      throw new Error("Fax session row is missing.")
-    }
-
-    const document = documentFromRow(row)
-
-    // Delivery requires a completed payment and both provider inputs.
-    if (
-      row.paymentStatus !== PAYMENT_STATUS.paid ||
-      document?.status !== DOCUMENT_STATUS.ready ||
-      recipientFromRow(row) === null
-    ) {
-      return null
-    }
-
-    // Reuse the existing number so retrying Workflow creation remains safe.
-    if (row.faxStatus === FAX_STATUS.PREPARING) {
-      return {
-        number: row.deliveryAttempt,
-        session: await this.getSession(),
-      }
-    }
-
-    // A running or completed delivery must not start another attempt.
-    if (
-      row.faxStatus !== null &&
-      row.faxStatus !== FAX_STATUS.FAILED
-    ) {
-      return null
-    }
-
-    const attempt = row.deliveryAttempt + 1
-
-    // Initialize browser-visible progress before its Workflow is created.
-    const session = await this.updateSession(() => {
-      this.db
-        .update(faxSessionTable)
-        .set({
-          deliveryAttempt: attempt,
-          faxStatus: FAX_STATUS.PREPARING,
-          faxPagesSent: 0,
-          // The current document decides the counters, so a document replaced
-          // after a failure is reflected in the next attempt's progress.
-          faxPagesSubmitted: document.pageCount,
-          faxError: null,
-          updatedAt: sql`CURRENT_TIMESTAMP`,
-        })
-        .where(eq(faxSessionTable.id, SESSION_ROW_ID))
-        .run()
-
-      return true
-    })
-
-    return {
-      number: attempt,
-      session,
-    }
+      .run()
   }
 
   /**
    * Persists fax progress that has already been determined by the owning
-   * orchestration component. The delivery Workflow supplies `queued` and the
-   * submission failure; the InterFAX poller supplies the remaining
-   * provider-driven states. This Durable Object stores the public state but
-   * does not interpret provider codes itself.
-   *
-   * Every write names the delivery attempt it belongs to and lands only while
-   * that attempt is still the current one. A slow provider result for a
-   * superseded attempt — e.g. a poll that was in flight when the customer
-   * started a retry — returns null instead of overwriting the newer attempt.
+   * orchestration component. The delivery Workflow supplies submission and
+   * final states; the InterFAX poller supplies intermediate progress. This
+   * Durable Object stores the public state but does not interpret provider
+   * codes itself.
    *
    * `updateSession()` reads the resulting authoritative session and broadcasts
    * it through the existing WebSocket path.
    */
-  async updateFax(
-    fax: FaxSessionFax,
-    attempt: number
-  ): Promise<FaxSessionData | null> {
-    const session = await this.updateSession(() => {
-      const updated = this.db
+  async updateFax(fax: FaxSessionFax): Promise<FaxSessionData> {
+    return this.updateSession(() => {
+      this.db
         .update(faxSessionTable)
         .set({
           faxStatus: fax.status,
@@ -575,27 +500,11 @@ export class FaxSession extends DurableObject<CloudflareEnv> {
           faxError: fax.error,
           updatedAt: sql`CURRENT_TIMESTAMP`,
         })
-        .where(
-          and(
-            eq(faxSessionTable.id, SESSION_ROW_ID),
-            eq(faxSessionTable.deliveryAttempt, attempt)
-          )
-        )
-        .returning({ id: faxSessionTable.id })
-        .get()
+        .where(eq(faxSessionTable.id, SESSION_ROW_ID))
+        .run()
 
-      return updated !== undefined
+      return true
     })
-
-    if (!session) {
-      console.warn("fax_stale_attempt_write_dropped", {
-        sessionId: this.sessionName,
-        attempt,
-        faxStatus: fax.status,
-      })
-    }
-
-    return session
   }
 
   /**
@@ -718,13 +627,13 @@ function documentFromRow(row: FaxSessionRow): FaxSessionDocument | null {
 
 /**
  * Reconstructs the public fax-delivery section from its flattened SQL columns.
- * No status means delivery has not started, while a stored status requires both
- * page counters so the browser can distinguish progress from final delivery.
+ * No status means delivery has not started. The submitted count comes from the
+ * loaded document; the sent count may be null if submission failed before any
+ * progress was available. Keep that failure visible instead of returning null.
  */
 function faxFromRow(row: FaxSessionRow): FaxSessionFax | null {
   if (
     row.faxStatus === null ||
-    row.faxPagesSent === null ||
     row.faxPagesSubmitted === null
   ) {
     return null
