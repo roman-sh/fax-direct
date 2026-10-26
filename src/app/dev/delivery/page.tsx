@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { FileText, Phone, Send } from "lucide-react"
 
 import { PreviewCase, PreviewPage, useLocalStep } from "@/app/dev/_preview"
@@ -7,6 +8,7 @@ import { DocumentStep } from "@/components/fax-flow/document-step"
 import { FaxDeliveryStatusStep } from "@/components/fax-flow/fax-delivery-status-step"
 import { FlowCard } from "@/components/fax-flow/flow-card"
 import { RecipientStep } from "@/components/fax-flow/recipient-step"
+import { Button } from "@/components/ui/button"
 import { FAX_STATUS } from "@/shared/session/fax-session-status"
 import type {
   FaxFailureSemanticCode,
@@ -41,7 +43,7 @@ const PROGRESS_CASES: {
   },
   {
     label: "queued",
-    note: "Accepted by the provider, not yet dialling.",
+    note: "Accepted by the provider; the delivery bar advances to 10%.",
     fax: fax(FAX_STATUS.QUEUED, 0, 2),
   },
   {
@@ -51,22 +53,22 @@ const PROGRESS_CASES: {
   },
   {
     label: "sending — 0 of 2",
-    note: "Connecting; the counter has nothing to show yet.",
+    note: "Transmission underway with no pages sent yet: 15%.",
     fax: fax(FAX_STATUS.SENDING, 0, 2),
   },
   {
     label: "sending — 1 of 2",
-    note: "Mid-transmission, the bar half filled.",
+    note: "One of two pages sent: 55%, including setup milestones.",
     fax: fax(FAX_STATUS.SENDING, 1, 2),
   },
   {
     label: "sending — 1 of 5",
-    note: "Longer documents show two minutes or more, based on total pages.",
+    note: "One of five pages sent: 31%. Each page contributes a smaller share.",
     fax: fax(FAX_STATUS.SENDING, 1, 5),
   },
   {
     label: "finalizing — 2 of 2",
-    note: "Every page sent, delivery still unconfirmed. Must not read as success.",
+    note: "Every page sent: hold at 95% until delivery is confirmed.",
     fax: fax(FAX_STATUS.FINALIZING, 2, 2),
   },
   {
@@ -119,11 +121,52 @@ const FAILURE_CASES: {
 ]
 
 export default function DeliveryPreview() {
+  const [progressStep, setProgressStep] = useState(0)
+  const [progressRun, setProgressRun] = useState(0)
+  // Manual steps exercise the real width transition without timers, polling,
+  // sessions, or provider requests. Restart models a new delivery's counters.
+  const progressSnapshots = [
+    null,
+    fax(FAX_STATUS.QUEUED, 0, 2),
+    fax(FAX_STATUS.SENDING, 0, 2),
+    fax(FAX_STATUS.SENDING, 1, 2),
+    fax(FAX_STATUS.FINALIZING, 2, 2),
+    fax(FAX_STATUS.DELIVERED, 2, 2),
+  ]
+
   return (
     <PreviewPage
       title="Delivery status"
       intro="Every state of card 3 after payment. The failure examples are chosen to stress the heading, where the message and the buttons compete for one row."
     >
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            onClick={() => setProgressStep((current) => current + 1)}
+            disabled={progressStep === progressSnapshots.length - 1}
+          >
+            Next delivery stage
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setProgressStep(0)
+              setProgressRun((current) => current + 1)
+            }}
+          >
+            Restart preview
+          </Button>
+        </div>
+        <PreviewCase
+          label={`progress walkthrough — ${progressStep + 1} / ${progressSnapshots.length}`}
+          note="Click Next delivery stage to follow 0% → 10% → 15% → 55% → 95% → 100%. No backend calls."
+        >
+          <StatusCard key={progressRun} fax={progressSnapshots[progressStep]} />
+        </PreviewCase>
+      </section>
+
       <PreviewCase
         label="delivered — confirmation download"
         note="Click the underlined action to see a two-second preparing state. This preview makes no API request and downloads no file."

@@ -571,14 +571,33 @@ function FaxPageProgress({
     fax && fax.pagesSubmitted > 0 ? fax.pagesSubmitted : (pageCount ?? 0)
   // A rough estimate for the whole fax, not a countdown as pages are sent.
   const showDuration = pagesTotal > 0 && tone !== "success" && tone !== "failure"
-  // Full pages never imply delivery; only the delivered status fills the bar
-  // with the success color, keeping "2/2 finalizing" distinct from delivered.
-  const percent =
-    pagesSent == null || pagesTotal <= 0
-      ? null
-      : fax?.status === FAX_STATUS.DELIVERED
-        ? 100
-        : Math.min((pagesSent / pagesTotal) * 100, 100)
+  // This measures delivery milestones, not elapsed time: queueing contributes
+  // 10%, transmission starts at 15%, and sent pages share the next 80%.
+  // Reserve the last 5% for confirmed delivery, even after every page is sent.
+  let percent = 0
+
+  switch (fax?.status) {
+    case FAX_STATUS.QUEUED:
+      percent = 10
+      break
+    case FAX_STATUS.FINALIZING:
+      percent = 95
+      break
+    case FAX_STATUS.DELIVERED:
+      percent = 100
+      break
+    case FAX_STATUS.SENDING:
+    case FAX_STATUS.SERVICE_DELAYED:
+    case FAX_STATUS.FAILED:
+      // A delay or partial failure retains the page-based position. Repeated
+      // snapshots do not advance it; a retry's fresh `queued` resets the bar.
+      percent = 15 + (
+        pagesTotal > 0
+          ? Math.min((pagesSent ?? 0) / pagesTotal, 1) * 80
+          : 0
+      )
+      break
+  }
 
   return (
     <div className="flex flex-col gap-2">
@@ -599,27 +618,25 @@ function FaxPageProgress({
           </span>
         )}
       </div>
-      {percent !== null ? (
+      <div
+        role="progressbar"
+        aria-label="התקדמות שליחת הפקס"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(percent)}
+        className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+      >
         <div
-          role="progressbar"
-          aria-label="התקדמות שליחת העמודים"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(percent)}
-          className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
-        >
-          <div
-            className={cn(
-              "h-full rounded-full transition-[width] duration-500 ease-out",
-              TONE_BAR_CLASS[tone],
-              // A full bar during finalizing keeps breathing so the wait for
-              // provider confirmation does not look like a stall.
-              fax?.status === FAX_STATUS.FINALIZING && "animate-pulse"
-            )}
-            style={{ width: `${percent}%` }}
-          />
-        </div>
-      ) : null}
+          className={cn(
+            "h-full rounded-full transition-[width] duration-500 ease-out",
+            TONE_BAR_CLASS[tone],
+            // Pulse while waiting for confirmation without filling the
+            // reserved final segment before delivery is confirmed.
+            fax?.status === FAX_STATUS.FINALIZING && "animate-pulse"
+          )}
+          style={{ width: `${percent}%` }}
+        />
+      </div>
     </div>
   )
 }
