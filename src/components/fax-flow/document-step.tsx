@@ -45,7 +45,9 @@ export function DocumentStep({
   onContinue,
 }: DocumentStepProps) {
   const hasStoredDocument = file === null && storedDocument !== null
-  const isValid = selection.status === "valid" || hasStoredDocument
+  const isValid =
+    document?.status !== DOCUMENT_STATUS.failed &&
+    (selection.status === "valid" || hasStoredDocument)
   const isUploading = upload.status === "uploading"
   const isProcessing = document?.status === DOCUMENT_STATUS.processing
   const isBusy = isUploading || isProcessing
