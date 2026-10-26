@@ -24,6 +24,11 @@
     // see https://opennext.js.org/cloudflare/howtos/image
     "binding": "IMAGES",
   },
+  "send_email": [
+    {
+      "name": "EMAIL",
+    },
+  ],
   "services": [
     {
       // Self-reference service binding, the service name must match the worker name
@@ -153,6 +158,11 @@
       "images": {
         "binding": "IMAGES",
       },
+      "send_email": [
+        {
+          "name": "EMAIL",
+        },
+      ],
       "services": [
         {
           "binding": "WORKER_SELF_REFERENCE",
