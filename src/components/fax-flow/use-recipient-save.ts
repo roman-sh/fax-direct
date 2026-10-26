@@ -24,35 +24,58 @@ export function useRecipientSave() {
   ): Promise<FaxSessionData | null> {
     setState({ status: "saving" })
 
+    let response: Response
+
     try {
-      const response = await fetch("/api/session/recipient", {
+      response = await fetch("/api/session/recipient", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ recipient }),
       })
+    } catch (error) {
+      // Browser request errors have different wording; unrecognized errors use
+      // a neutral fallback rather than assuming a connection problem.
+      const isRequestError =
+        error instanceof Error &&
+        [
+          "Load failed",
+          "Failed to fetch",
+          "NetworkError when attempting to fetch resource.",
+        ].includes(error.message)
+
+      setState({
+        status: "error",
+        message: isRequestError
+          ? "לא הצלחנו להשלים את הבקשה. בדקו את החיבור לאינטרנט ונסו שוב."
+          : "משהו השתבש. נסו שוב.",
+      })
+      return null
+    }
+
+    try {
       const result = (await response.json()) as
         | ErrorResponse
         | FaxSessionData
 
       if (!response.ok) {
-        throw new Error(
-          "message" in result && result.message
-            ? result.message
-            : "לא הצלחנו לשמור את מספר הפקס. נסו שוב."
-        )
+        setState({
+          status: "error",
+          message:
+            "message" in result && result.message
+              ? result.message
+              : "משהו השתבש. נסו שוב.",
+        })
+        return null
       }
 
       setState({ status: "ready" })
       return result as FaxSessionData
-    } catch (error) {
+    } catch {
       setState({
         status: "error",
-        message:
-          error instanceof Error
-            ? error.message
-            : "לא הצלחנו לשמור את מספר הפקס. נסו שוב.",
+        message: "משהו השתבש. נסו שוב.",
       })
       return null
     }
