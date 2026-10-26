@@ -25,3 +25,26 @@ export async function renderDeliveryConfirmationHtml(
   await stream.allReady
   return new Response(stream).text()
 }
+
+/** Converts standalone confirmation HTML to an A4 PDF through Cloudflare Browser Run. */
+export async function renderDeliveryConfirmationPdf(
+  html: string,
+  browser: BrowserRun
+): Promise<ReadableStream<Uint8Array>> {
+  const pdf = await browser.quickAction("pdf", {
+    html,
+    cacheTTL: 0,
+    gotoOptions: { waitUntil: "networkidle0" },
+    pdfOptions: {
+      format: "a4",
+      preferCSSPageSize: true,
+      printBackground: true,
+    },
+  })
+
+  if (!pdf.ok || !pdf.body) {
+    throw new Error(`HTML-to-PDF conversion failed: HTTP ${pdf.status}.`)
+  }
+
+  return pdf.body
+}

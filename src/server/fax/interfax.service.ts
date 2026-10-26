@@ -138,6 +138,36 @@ export class InterfaxService {
     return interfaxFaxSchema.parse(await response.json())
   }
 
+  /** Reads InterFAX's rendered fax pages as PDF, while the provider retains them. */
+  async getFaxImage(transactionId: string): Promise<ReadableStream<Uint8Array>> {
+    const url = new URL(
+      `/outbound/faxes/${encodeURIComponent(transactionId)}/image`,
+      INTERFAX_BASE_URL
+    )
+    url.searchParams.set("format", "pdf")
+
+    const response = await fetch(url, {
+      headers: {
+        Accept: "application/pdf",
+        Authorization: this.authorization,
+      },
+    })
+
+    if (!response.ok) {
+      throw await createRejectedRequestError("Fax image lookup failed", response)
+    }
+
+    if (!response.body) {
+      throw new InterfaxServiceError(
+        "INVALID_PROVIDER_RESPONSE",
+        "InterFAX returned no fax image.",
+        response.status
+      )
+    }
+
+    return response.body
+  }
+
   /**
    * Retrieves many fax records in one provider request. InterFAX may return
    * them in a different order than requested, so callers must match by `id`.
