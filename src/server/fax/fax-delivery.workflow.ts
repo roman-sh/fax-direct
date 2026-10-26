@@ -16,10 +16,7 @@ import {
 import { FaxTransmissionRepository } from "@/server/fax/fax-transmission.repository"
 import { createInterfaxService } from "@/server/fax/interfax.service"
 import { createR2InterfaxDocumentSource } from "@/server/fax/r2-interfax-document-source"
-import {
-  FAX_STATUS,
-  PAYMENT_STATUS,
-} from "@/shared/session/fax-session-status"
+import { FAX_STATUS } from "@/shared/session/fax-session-status"
 import type {
   FaxSessionFax,
   FaxSessionReadyDocument,
@@ -62,10 +59,6 @@ export class FaxDeliveryWorkflow extends WorkflowEntrypoint<
     // customer's current document and recipient instead of reusing old inputs.
     const faxParams = await step.do("load-fax-params", async () => {
       const session = await sessionObject.getSession()
-
-      if (session.payment?.status !== PAYMENT_STATUS.paid) {
-        throw new Error(`Fax session ${sessionId} has not been paid.`)
-      }
 
       // Document inspection and recipient validation complete before delivery
       // starts. The assertions express the session shape guaranteed by that flow.

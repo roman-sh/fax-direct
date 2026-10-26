@@ -1,11 +1,11 @@
 /**
  * Owns sale creation, webhook-driven payment confirmation, and conversion reporting.
  *
- * The endpoint establishes one instance per browser session. Durable steps
- * load the server-owned checkout inputs, create the hosted PayMe sale, and
- * persist its provider details before they are published to the browser, then
- * wait for a successful webhook before marking the session paid and starting
- * the fax-delivery Workflow.
+ * The payment endpoint starts or retries one instance per session when the
+ * customer chooses to pay, independently of fax delivery.
+ * Durable steps load the server-owned checkout inputs, create the hosted PayMe
+ * sale, and persist its provider details before publishing them to the browser.
+ * A successful webhook marks the session paid; it never starts another fax.
  */
 import {
   WorkflowEntrypoint,
@@ -16,7 +16,6 @@ import currency from "currency.js"
 
 import { reportGoogleAdsConversion } from "@/server/analytics/google-ads.service"
 import { getMarketConfig } from "@/server/config/market-config.service"
-import type { FaxDeliveryWorkflowParams } from "@/server/fax/fax-delivery.workflow"
 import {
   PayMeService,
   type GeneratePayMeSaleInput,
@@ -41,22 +40,14 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
   ): Promise<GeneratePayMeSaleResult> {
     const { sessionId } = event.payload
 
-    // Persist that payment creation is running before contacting PayMe. This
-    // keeps the waiting state authoritative across browser refreshes.
-    await step.do("set-payment-initiated", async () => {
-      await this.env.FAX_SESSIONS
-        .getByName(sessionId)
-        .setPaymentStatus(PAYMENT_STATUS.initiated)
-    })
-
     const saleInput = await step.do("load-payment-input", async () => {
       const [session, config] = await Promise.all([
         this.env.FAX_SESSIONS.getByName(sessionId).getSession(),
         getMarketConfig("IL", this.env.MARKET_CONFIG),
       ])
 
-      // The summary card is available only after the server-owned quote has
-      // been stored. PayMe accepts its amount as integer minor units.
+      // The recipient endpoint stores the server-owned quote before delivery.
+      // PayMe accepts its amount as integer minor units.
       const quote = session.quote!
 
       return {
@@ -67,6 +58,14 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
         returnUrl: this.env.PAYME_RETURN_URL,
         transactionId: sessionId,
       } satisfies GeneratePayMeSaleInput
+    })
+
+    // Persist that payment creation is running before contacting PayMe. This
+    // keeps the waiting state authoritative across browser refreshes.
+    await step.do("set-payment-initiated", async () => {
+      await this.env.FAX_SESSIONS
+        .getByName(sessionId)
+        .setPaymentStatus(PAYMENT_STATUS.initiated)
     })
 
     let sale: GeneratePayMeSaleResult
@@ -135,19 +134,6 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
 
     await step.do("publish-payment-paid", async () => {
       await this.env.FAX_SESSIONS.getByName(sessionId).confirmPayment()
-    })
-
-    // Delivery reads the paid status from the session DO, so it must start
-    // after confirmation is saved there. The session ID identifies the first
-    // delivery; createBatch skips an existing instance if this step is replayed.
-    // Customer-requested resends use the separate retry endpoint instead.
-    await step.do("start-fax-delivery", async () => {
-      await this.env.FAX_DELIVERY_WORKFLOW.createBatch([
-        {
-          id: sessionId,
-          params: { sessionId } satisfies FaxDeliveryWorkflowParams,
-        },
-      ])
     })
 
     try {
