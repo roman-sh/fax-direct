@@ -30,41 +30,13 @@ type FlowCardProps = {
  * previews both need it, and the two axes below only agree if they agree
  * exactly.
  *
- * The stack turns horizontal once the viewport can hold it, rather than at a
- * borrowed device breakpoint. The binding constraint is the heading, not the
- * body: the actions there are floated so the failure message can wrap around
- * them, and a float is sized before anything flows past it, so the title gets
- * only the remainder and has no way to ask for more. Three fixed widths have
- * to fit on one line or the title wraps:
- *
- *   title                130px   "סטטוס השליחה"
- *   gap                   16px
- *   widest button        180px   "עריכת מספר הפקס", the longest label
- *                       ------
- *   heading              326px
- *   card padding          56px   px-7 either side
- *   two collapsed        104px   2 × 3.25rem
- *   their overlap        -24px   2 × -0.75rem
- *   page gutters          32px   px-4 either side, the narrowest case
- *                       ------
- *   FLOW_STACK_MIN       494px   rounded up to 499
- *
- * An earlier version derived this from the body wanting about 21rem and put it
- * at 448px, which let the horizontal layout run down to widths where the
- * heading could not work: the title wrapped beside the buttons and no
- * arrangement of them could prevent it, because the three widths above simply
- * did not fit. Stacking the buttons does not help — that makes the float
- * taller, not narrower.
- *
- * Below the threshold the stack turns on its side: the strips run across the
- * top and bottom, the open card takes the height between them, and the heading
- * stops floating so the title has the full width. The taller column height is
- * that same open card plus the two strips it now sits between, so the body
- * keeps the room it has in the horizontal layout instead of surrendering it to
- * the strips. Changing any figure above means recomputing the `min-[499px]`
- * variants here and in the collapsed heights below. An active card marked
- * `data-grow` opts into content height; the same dimensions become minimums
- * so checkout can grow without an internal scrollbar in either layout.
+ * The stack turns horizontal at 499px to leave usable room for the open card
+ * beside its collapsed strips. Below that, the strips run across the top and
+ * bottom; the taller stack preserves the body's space between them.
+ * Header actions wrap independently in CardHeading according to their content
+ * and available width, regardless of which way the card stack is arranged.
+ * An active card marked `data-grow` uses these heights as minimums so checkout
+ * can grow without an internal scrollbar in either layout.
  */
 export const FLOW_STACK_CLASS =
   "flex h-[var(--flow-stack-height)] w-full flex-col items-stretch [--flow-stack-height:37.5rem] min-[499px]:flex-row min-[499px]:items-start min-[499px]:[--flow-stack-height:31rem] lg:[--flow-stack-height:27rem] has-[>[data-grow=true]]:h-auto has-[>[data-grow=true]]:min-h-[var(--flow-stack-height)]"
@@ -226,60 +198,27 @@ export function CardHeading({
   actions?: ReactNode
 }) {
   return (
-    // The actions float rather than sitting in a flex row, so the description
-    // keeps the full width of the heading: its first lines are shortened
-    // beside the buttons and the rest run the whole way underneath them. A
-    // failure message is the longest text here, and boxing it into the column
-    // left of the buttons wrapped it into a narrow ribbon while the space
-    // below them stayed empty. Nothing between the float and the text may
-    // establish its own formatting context, which is why the title and the
-    // step marker are inline rather than a flex row.
-    // `items-stretch` overrides the `items-start` CardHeader carries for its
-    // own grid: left alone it makes every child shrink to fit, so actions that
-    // ask to span the heading silently cannot. It is inert above the
-    // breakpoint, where the heading is a block again.
-    <CardHeader className="flex flex-col items-stretch border-b border-border px-7 py-5 min-[499px]:block min-[499px]:after:block min-[499px]:after:clear-both min-[499px]:after:content-['']">
-      {/* A float takes its natural width and the text beside it gets whatever
-          is left, with no way to ask for more. So the float has two widths
-          worth having and nothing in between: wide enough for both buttons
-          abreast, or narrow enough for one, with the pair stacked. `min-w`
-          gives the second directly — the buttons keep `whitespace-nowrap`, so
-          min-content here is the wider label and not a hairline.
+    <CardHeader className="flex flex-row flex-wrap items-start gap-x-4 gap-y-3 border-b border-border px-7 py-5">
+      {/* The unbroken title supplies the text group's minimum width; the
+          description can wrap. Actions keep their natural width, so CSS moves
+          them below both text lines when the two groups no longer fit. */}
+      <div className="flex-[1_1_min-content]">
+        <CardTitle className="text-lg font-semibold whitespace-nowrap">{title}</CardTitle>
+        <CardDescription
+          className={cn(
+            "mt-1",
+            descriptionTone === "destructive" && "text-destructive"
+          )}
+        >
+          {description}
+        </CardDescription>
+      </div>
 
-          Capping it at the title's leftover instead was worse in a way that is
-          easy to miss: the title fits by construction, but the float then eats
-          every pixel the title does not, and the message wrapping past it is
-          left a ribbon. The message is the point of the heading; the buttons
-          are not.
-
-          The query measures the heading rather than the viewport, so no
-          formula relates the two, and 411px is the parts rather than a
-          calibration: 265 for both buttons and their gap, 16 for ms-4, 130 for
-          the title beside them.
-
-          Once the stack stands the card up there is no width to share, and a
-          float would only wrap the title around buttons that already span the
-          card. So the heading becomes an ordinary column and the actions fall
-          to the end of it, below the message they answer. */}
       {actions ? (
-        <div className="order-last mt-3 min-[499px]:float-end min-[499px]:mt-0 min-[499px]:mb-1 min-[499px]:ms-4 min-[499px]:max-w-min min-[499px]:@[411px]/card-header:max-w-none">
+        <div className="max-w-full flex-none">
           {actions}
         </div>
       ) : null}
-
-      {/* No step number here. The strips beside the open card already carry 1,
-          2 and 3, and turn into checkmarks as they complete, so a marker in the
-          heading repeated a position the stack was showing anyway — and it took
-          the width the title needs to stay on one line beside the actions. */}
-      <CardTitle className="text-lg font-semibold">{title}</CardTitle>
-      <CardDescription
-        className={cn(
-          "mt-1",
-          descriptionTone === "destructive" && "text-destructive"
-        )}
-      >
-        {description}
-      </CardDescription>
     </CardHeader>
   )
 }

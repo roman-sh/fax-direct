@@ -427,25 +427,11 @@ function FaxFailureActions({
       : [retryAction, ...(editAction ? [editAction] : [])]
 
   return (
-    // Shrink-to-fit everywhere the buttons sit beside something, so they take
-    // the room they need and no more. Stacked on the smallest phones they are
-    // the only thing on their line, and matching the heading width reads as a
-    // deliberate pair rather than as two buttons that failed to fit.
-    <div className="flex flex-col items-end gap-2 max-[23rem]:items-stretch">
-      {/* Side by side while they fit, wrapping when they do not. Beside the
-          title this needs no threshold of its own: the heading caps the float
-          at whatever the title leaves, so once two buttons no longer fit that
-          width they wrap here by themselves, and `grow` widens each to the cap
-          so a wrapped pair matches rather than sitting ragged. There is no
-          slack to grow into while both share a line, because a float is only
-          as wide as its contents ask for.
-
-          They also stack on the smallest phones, where the buttons are below
-          the message and there is no float to cap them: the pair needs about
-          273px against the heading's 276px, near enough that rounding decides.
-          Stacking is the honest answer there — a minimum card width would only
-          make a 320px screen scroll sideways, which is worse. */}
-      <div className="flex flex-row flex-wrap items-center justify-end gap-2 max-[23rem]:flex-col max-[23rem]:items-stretch">
+    <div className="flex flex-col items-end gap-2">
+      {/* Keep the pair together beside the heading when it fits. If even a
+          full heading row is too narrow, wrap the buttons at their natural
+          widths; grow makes wrapped buttons fill their available line. */}
+      <div className="flex max-w-full flex-row flex-wrap items-center justify-end gap-2">
         {actions.map(({ action, label, icon, onClick }) => (
           <Button
             key={action}
@@ -454,7 +440,7 @@ function FaxFailureActions({
             variant={action === primary ? "default" : "outline"}
             disabled={isRetrying}
             onClick={onClick}
-            className="min-[499px]:grow"
+            className="grow"
           >
             {icon}
             {label}
