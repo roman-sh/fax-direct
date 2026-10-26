@@ -629,10 +629,7 @@ function FaxPageProgress({
         <div
           className={cn(
             "h-full rounded-full transition-[width] duration-500 ease-out",
-            TONE_BAR_CLASS[tone],
-            // Pulse while waiting for confirmation without filling the
-            // reserved final segment before delivery is confirmed.
-            fax?.status === FAX_STATUS.FINALIZING && "animate-pulse"
+            TONE_BAR_CLASS[tone]
           )}
           style={{ width: `${percent}%` }}
         />
