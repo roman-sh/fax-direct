@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers"
+import { getCloudflareContext } from "@opennextjs/cloudflare"
 
 import type { FaxDeliveryWorkflowParams } from "@/server/fax/fax-delivery.workflow"
 
@@ -21,6 +21,7 @@ import type { FaxDeliveryWorkflowParams } from "@/server/fax/fax-delivery.workfl
 export async function scheduleFaxDelivery(
   sessionId: string
 ): Promise<void> {
+  const { env } = getCloudflareContext()
   await env.FAX_DELIVERY_WORKFLOW.create({
     id: sessionId,
     params: { sessionId } satisfies FaxDeliveryWorkflowParams,
@@ -31,6 +32,7 @@ export async function scheduleFaxDelivery(
 export async function retryFaxDelivery(
   sessionId: string
 ): Promise<void> {
+  const { env } = getCloudflareContext()
   // get() throws for a missing instance: retry must not become an initial send.
   const workflow = await env.FAX_DELIVERY_WORKFLOW.get(sessionId)
   const { status } = await workflow.status()

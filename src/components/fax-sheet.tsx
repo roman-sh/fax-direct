@@ -114,15 +114,21 @@ function HydratedFaxFlow({
   const [activeStep, setActiveStep] = useState<FaxStep>(() =>
     getRestoredStep(session)
   )
+  // A fresh payment starts delivery automatically, not a manual resend.
+  // Editing a failed fax opens a resend review even after saving new inputs
+  // clears that failure. Restore that review for a paid session with no fax.
+  const [isEditingFailedFax, setIsEditingFailedFax] = useState(
+    session.payment?.status === PAYMENT_STATUS.paid && session.fax === null
+  )
   // Checking `fax` as well keeps restoration resilient if the payment field
   // ever disagrees with an existing fax record.
   const isDeliveryPhase =
     session.payment?.status === PAYMENT_STATUS.paid || session.fax !== null
-  // A paid session without a fax can send without paying again, including when
-  // editing the document or recipient cleared a previous delivery failure.
+  // Only the failed-fax editing flow needs a manual send after payment.
   const isAwaitingResend =
     session.payment?.status === PAYMENT_STATUS.paid &&
-    session.fax === null
+    session.fax === null &&
+    isEditingFailedFax
   // A final failure reopens editing. Keep it open while a replacement is being
   // validated, even after accepting it clears the failed delivery record.
   const isDeliveryLocked =
@@ -208,6 +214,10 @@ function HydratedFaxFlow({
 
     if (step !== 1 && !readyDocument && !isDeliveryLocked) {
       return
+    }
+
+    if (step !== 3 && session.fax?.status === FAX_STATUS.FAILED) {
+      setIsEditingFailedFax(true)
     }
 
     setActiveStep(step)
@@ -387,8 +397,8 @@ function HydratedFaxFlow({
               isStartingNewFax={isStartingNewFax}
               onRetry={() => void handleFaxRetry()}
               onStartNewFax={onStartNewFax}
-              onEditNumber={() => setActiveStep(2)}
-              onEditDocument={() => setActiveStep(1)}
+              onEditNumber={() => handleOpenStep(2)}
+              onEditDocument={() => handleOpenStep(1)}
             />
           ) : (
             <PaymentStep

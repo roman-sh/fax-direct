@@ -584,7 +584,7 @@ function FaxPageProgress({
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         <bdi dir="ltr" className="font-medium tabular-nums">
-          {pagesSent ?? "—"} / {pagesTotal > 0 ? pagesTotal : "—"}
+          {pagesSent ?? 0} / {pagesTotal > 0 ? pagesTotal : "—"}
         </bdi>
         {showDuration && (
           <span className="inline-flex items-center gap-1.5 text-muted-foreground">

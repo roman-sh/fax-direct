@@ -4,8 +4,8 @@
  * The endpoint establishes one instance per browser session. Durable steps
  * load the server-owned checkout inputs, create the hosted PayMe sale, and
  * persist its provider details before they are published to the browser, then
- * wait for a successful webhook before marking the session paid. This Workflow
- * does not start fax delivery.
+ * wait for a successful webhook before marking the session paid and starting
+ * the fax-delivery Workflow.
  */
 import {
   WorkflowEntrypoint,
@@ -16,6 +16,7 @@ import currency from "currency.js"
 
 import { reportGoogleAdsConversion } from "@/server/analytics/google-ads.service"
 import { getMarketConfig } from "@/server/config/market-config.service"
+import type { FaxDeliveryWorkflowParams } from "@/server/fax/fax-delivery.workflow"
 import {
   PayMeService,
   type GeneratePayMeSaleInput,
@@ -134,6 +135,19 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
 
     await step.do("publish-payment-paid", async () => {
       await this.env.FAX_SESSIONS.getByName(sessionId).confirmPayment()
+    })
+
+    // Delivery reads the paid status from the session DO, so it must start
+    // after confirmation is saved there. The session ID identifies the first
+    // delivery; createBatch skips an existing instance if this step is replayed.
+    // Customer-requested resends use the separate retry endpoint instead.
+    await step.do("start-fax-delivery", async () => {
+      await this.env.FAX_DELIVERY_WORKFLOW.createBatch([
+        {
+          id: sessionId,
+          params: { sessionId } satisfies FaxDeliveryWorkflowParams,
+        },
+      ])
     })
 
     try {
