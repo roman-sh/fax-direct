@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   CircleAlert,
   Clock,
-  Download,
   FilePlus2,
   FileText,
   Phone,
@@ -13,6 +12,7 @@ import {
 } from "lucide-react"
 
 import { DocumentDetails } from "@/components/fax-flow/document-details"
+import { DeliveryConfirmationPopover } from "@/components/fax-flow/delivery-confirmation-popover"
 import {
   createFaxMessageFormatters,
   formatFaxSnapshotMessage,
@@ -53,8 +53,8 @@ type FaxDeliveryStatusStepProps = {
   onStartNewFax: () => void
   onEditNumber: () => void
   onEditDocument: () => void
-  /** Replaces the real download in session-free dev previews. */
-  onDownloadConfirmation?: () => Promise<void>
+  /** Replaces the real email request in session-free dev previews. */
+  onSendConfirmation?: (email: string) => Promise<void>
 }
 
 type DeliveryTone = "active" | "delayed" | "success" | "failure"
@@ -83,10 +83,9 @@ export function FaxDeliveryStatusStep({
   onStartNewFax,
   onEditNumber,
   onEditDocument,
-  onDownloadConfirmation = downloadDeliveryConfirmation,
+  onSendConfirmation,
 }: FaxDeliveryStatusStepProps) {
-  const [isPreparingConfirmation, setIsPreparingConfirmation] = useState(false)
-  const [confirmationError, setConfirmationError] = useState<string | null>(null)
+  const [isSendingConfirmation, setIsSendingConfirmation] = useState(false)
   const formatters = useMemo(
     () => createFaxMessageFormatters(locale),
     [locale]
@@ -101,21 +100,6 @@ export function FaxDeliveryStatusStep({
   // A settled fax receives no further snapshots, so a sweep there would be a
   // heartbeat for something that has stopped rather than a sign of life.
   const isInFlight = !isDelivered && !isFailed
-
-  async function handleDownloadConfirmation() {
-    if (isPreparingConfirmation || isStartingNewFax) return
-
-    setIsPreparingConfirmation(true)
-    setConfirmationError(null)
-
-    try {
-      await onDownloadConfirmation()
-    } catch {
-      setConfirmationError("לא הצלחנו להוריד את אישור המסירה. נסו שוב.")
-    } finally {
-      setIsPreparingConfirmation(false)
-    }
-  }
 
   return (
     <>
@@ -157,7 +141,7 @@ export function FaxDeliveryStatusStep({
               size="lg"
               variant="outline"
               className="gap-2 px-3.5 has-data-[icon=inline-start]:ps-3.5"
-              disabled={isStartingNewFax || isPreparingConfirmation}
+              disabled={isStartingNewFax || isSendingConfirmation}
               onClick={onStartNewFax}
             >
               {isStartingNewFax ? (
@@ -196,27 +180,11 @@ export function FaxDeliveryStatusStep({
             </div>
             {isDelivered ? (
               <div className="flex flex-col items-start gap-2 ps-10">
-                <button
-                  type="button"
-                  disabled={isPreparingConfirmation || isStartingNewFax}
-                  aria-busy={isPreparingConfirmation}
-                  onClick={handleDownloadConfirmation}
-                  className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-medium text-success underline decoration-success/40 underline-offset-4 transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40 disabled:cursor-default disabled:opacity-60"
-                >
-                  {isPreparingConfirmation ? (
-                    <Spinner className="size-3.5" />
-                  ) : (
-                    <Download aria-hidden="true" className="size-3.5" />
-                  )}
-                  <span aria-live="polite">
-                    {isPreparingConfirmation ? "מכינים את האישור…" : "הורדת אישור מסירה"}
-                  </span>
-                </button>
-                {confirmationError ? (
-                  <p role="alert" className="text-sm text-destructive">
-                    {confirmationError}
-                  </p>
-                ) : null}
+                <DeliveryConfirmationPopover
+                  disabled={isStartingNewFax}
+                  onSendingChange={setIsSendingConfirmation}
+                  onSendConfirmation={onSendConfirmation}
+                />
               </div>
             ) : null}
           </div>
@@ -243,24 +211,6 @@ export function FaxDeliveryStatusStep({
       </CardContent>
     </>
   )
-}
-
-/** Generates the current session's PDF and starts its attachment download. */
-async function downloadDeliveryConfirmation(): Promise<void> {
-  // The cookie identifies the delivered fax. The request waits for its Workflow
-  // to prepare the PDF; the browser receives only the signed download URL.
-  const response = await fetch("/api/session/delivery-confirmation", {
-    method: "POST",
-  })
-
-  if (!response.ok) {
-    throw new Error("Could not prepare delivery confirmation.")
-  }
-
-  const { url } = (await response.json()) as { url: string }
-  // R2 supplies Content-Disposition: attachment. Browser settings determine
-  // whether downloading shows a save dialog; this does not open a popup.
-  window.location.assign(url)
 }
 
 type FaxFailureAction = "retry" | "editNumber" | "editDocument"

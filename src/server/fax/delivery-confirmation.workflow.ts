@@ -6,6 +6,7 @@ import {
 } from "cloudflare:workers"
 
 import { renderDeliveryConfirmationHtml } from "@/server/fax/delivery-confirmation.service"
+import { deliveryConfirmationLogo } from "@/server/fax/delivery-confirmation-logo.generated"
 import { createInterfaxService } from "@/server/fax/interfax.service"
 
 // The endpoint validates the email and selects this session's delivered fax.
@@ -51,7 +52,10 @@ export class DeliveryConfirmationWorkflow extends WorkflowEntrypoint<
     // The renderer checks successful delivery and formats the Hebrew details.
     // This HTML is the email body, not a generated confirmation PDF.
     const html = await step.do("render-confirmation-html", STEP_CONFIG, async () => {
-      return renderDeliveryConfirmationHtml(fax)
+      return renderDeliveryConfirmationHtml(fax, {
+        format: "email",
+        logoSrc: "cid:fax-direct-logo",
+      })
     })
 
     // Read the provider's rendered fax, not the customer's original upload.
@@ -64,6 +68,11 @@ export class DeliveryConfirmationWorkflow extends WorkflowEntrypoint<
 
     return step.do("send-confirmation-email", STEP_CONFIG, async () => {
       const content = await new Response(faxPdf).arrayBuffer()
+      // Supply PNG bytes so the email binding encodes the image attachment correctly.
+      const logoContent = Uint8Array.from(
+        atob(deliveryConfirmationLogo.split(",")[1]),
+        (character) => character.charCodeAt(0)
+      )
       const { messageId } = await this.env.EMAIL.send({
         from: { email: "confirmations@fax.direct", name: "Fax Direct" },
         replyTo: "support@fax.direct",
@@ -72,6 +81,15 @@ export class DeliveryConfirmationWorkflow extends WorkflowEntrypoint<
         html,
         text: `הפקס נמסר בהצלחה. מספר הנמען: ${fax.destinationFax}. עמודים שנמסרו: ${fax.pagesSent}. מזהה משלוח ב־InterFAX: ${transactionId}. עותק הפקס מצורף כקובץ PDF.`,
         attachments: [
+          // Email clients resolve this Content-ID from the HTML image source.
+          // The generated asset supplies the same PNG used by the PDF renderer.
+          {
+            filename: "fax-direct-logo.png",
+            type: "image/png",
+            disposition: "inline",
+            contentId: "fax-direct-logo",
+            content: logoContent,
+          },
           {
             filename: `fax-${transactionId}.pdf`,
             type: "application/pdf",

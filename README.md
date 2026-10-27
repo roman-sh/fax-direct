@@ -210,9 +210,9 @@ without one. `/dev/cards` renders the three-card stack at each position and
 against the production components, so a correction made while looking at a
 preview is a correction to the application itself.
 
-The first two `/dev/delivery` examples exercise the confirmation-download action
-with a simulated two-second preparation and success or failure. They reuse the
-production card without calling an API, generating a PDF or starting a download.
+The delivered `/dev/delivery` examples exercise the confirmation-email popover
+with a simulated two-second send and success or failure. They reuse the
+production card and email form, with a local sender that makes no API requests.
 
 Deploying does not run migrations. `npm run deploy` ships code and bindings
 only, so a schema change needs `npm run db:d1:migrate:remote` as a separate
@@ -252,24 +252,26 @@ unchanged.
 the sample does not represent the fabricated document metadata shown in the
 summary.
 
-### Delivery confirmation download
+### Delivery confirmation email
 
-After successful delivery, "הורדת אישור מסירה" requests
-`POST /api/session/delivery-confirmation` with the signed session cookie and no
-body. The endpoint selects the session's latest successfully delivered InterFAX
-transaction, starts a new confirmation Workflow, and waits for completion.
+After successful delivery, "קבלת אישור מסירה" opens a popover with an email
+input and "שלחו לי אישור מסירה" submit button. Submitting requests
+`POST /api/session/delivery-confirmation` with the signed session cookie and
+`{ email }`. The endpoint validates the address, selects the session's latest
+successfully delivered InterFAX transaction, starts a new confirmation Workflow,
+and waits for completion. The form shows sending, success, and retryable errors.
 
 The Workflow reads delivery details from InterFAX, renders the Hebrew HTML
-template, converts it to A4 PDF through the `BROWSER` binding, and stores it in
-private R2 under the transaction ID. The endpoint returns a signed download URL.
-The button shows progress and allows retry on error; R2 attachment metadata
-starts the download, while browser settings determine whether a save dialog opens.
+template as the email body, and fetches InterFAX's rendered fax PDF to attach.
+It sends through the `EMAIL` binding from `confirmations@fax.direct`, with
+Reply-To `support@fax.direct`. The endpoint returns Cloudflare's message ID,
+confirming acceptance for sending; delivery can be checked in Email Sending
+activity. Each explicit request creates a new Workflow and can send another copy.
 
-The PDF includes delivery details only, not fax pages or a digital signature.
-Page attachments are deferred: they would require capturing InterFAX's rendered
-PDF during status polling before provider deletion, then reading and merging
-those pages in the confirmation Workflow. This feature does not change provider
-retention settings.
+The email flow creates no additional R2 copy. The provider must still retain the
+fax image; if it is unavailable, the request fails before sending. Provider
+retention settings are unchanged. HTML-to-A4-PDF rendering remains available as
+`renderDeliveryConfirmationPdf()` in the confirmation service for future use.
 
 `predev` and `prebuild` generate an ignored TypeScript module containing the logo
 as a data URL. Replace `public/fax-direct-logo.png` and restart development or
