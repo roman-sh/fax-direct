@@ -1,28 +1,40 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare"
+import { z } from "zod"
 
-import { createR2DocumentUrls } from "@/server/document/r2-document-urls"
 import type { DeliveryConfirmationWorkflowResult } from "@/server/fax/delivery-confirmation.workflow"
 import { FaxTransmissionRepository } from "@/server/fax/fax-transmission.repository"
 import { getExistingFaxBrowserSessionId } from "@/server/session/fax-browser-session.service"
 
+const confirmationRequestSchema = z.object({
+  email: z.string().trim().email(),
+})
+
 /**
- * Download preparation, from the browser's point of view:
+ * Email confirmation, from the browser's point of view:
  *
- * Click -> POST -> wait while the Workflow prepares the PDF -> receive a URL.
- * The request stays open until preparation succeeds or fails. We do not store
- * preparation status in the session or send progress through its WebSocket.
+ * Enter email -> POST { email } -> wait while the Workflow prepares and sends
+ * the confirmation -> receive Cloudflare's message ID. The request stays open
+ * until sending is accepted or fails.
  *
- * This route coordinates the request; the Workflow owns the preparation steps.
- * The PDF contains delivery details only; it does not include the fax pages.
+ * This route coordinates the request; the Workflow owns fetching the delivery
+ * details, rendering the HTML body, reading InterFAX's fax PDF, and sending it.
  */
-export async function POST(): Promise<Response> {
+export async function POST(request: Request): Promise<Response> {
   try {
-    // The signed cookie identifies the session. The request has no body: the
-    // browser cannot choose another customer's session or InterFAX transaction.
-    // Unlike session creation, this must not create a session if none exists.
+    // The signed cookie identifies the session whose delivered fax can be
+    // emailed. A missing session requires the customer to refresh the page.
     const sessionId = await getExistingFaxBrowserSessionId()
     if (!sessionId) {
       return errorResponse("לא מצאנו את פרטי השליחה. רעננו את העמוד ונסו שוב.", 401)
+    }
+
+    // Invalid JSON and invalid/missing email addresses get the same response.
+    // Validate and trim at this request boundary before starting a Workflow.
+    const body = confirmationRequestSchema.safeParse(
+      await request.json().catch(() => null)
+    )
+    if (!body.success) {
+      return errorResponse("יש להזין כתובת דוא״ל תקינה.", 400)
     }
 
     const { env } = getCloudflareContext()
@@ -38,67 +50,57 @@ export async function POST(): Promise<Response> {
 
     // DELIVERY_CONFIRMATION_WORKFLOW is a binding configured in wrangler.jsonc.
     // It points to the exported DeliveryConfirmationWorkflow class. Calling
-    // create() starts one execution (an "instance") of that class, not a new
-    // definition. With no explicit ID, every request gets a fresh instance.
+    // create() starts one execution (an "instance"). Each request gets an
+    // automatically generated ID and can send
+    // another confirmation, including to a different email address.
     //
-    // `await create()` waits for creation, NOT for the PDF to be ready. Its
-    // return value is a handle used to communicate with that running instance.
+    // `await create()` returns a handle to the running instance. The
+    // subscription below waits for its email-sending result.
     // `params` becomes event.payload inside the Workflow's run() method.
     const workflow = await env.DELIVERY_CONFIRMATION_WORKFLOW.create({
       params: {
         transactionId: transmission.transactionId,
+        email: body.data.email,
       },
     })
 
     // Subscribe to terminal events only: success, failure, or termination.
-    // Earlier step/progress events are irrelevant to this download request.
-    // Events that occurred before subscribing are replayed too, so we cannot
-    // miss completion just because a fast Workflow finished before this call.
+    // Events that occurred before subscribing are replayed too, covering a
+    // Workflow that finishes before this call.
     //
-    // `using` is TypeScript resource cleanup, not a React hook. Leaving this
-    // try block (returning or throwing) automatically disposes the subscription.
-    // Disposing stops listening; it does not terminate the Workflow itself.
+    // `using` disposes the subscription when this try block exits. The Workflow
+    // runs independently of the subscription's lifetime.
     using subscription = await workflow.subscribe({
       filter: ["workflow_completed", "workflow_errored", "workflow_terminated"],
     })
 
-    // next() waits for the next matching event without polling in a loop.
-    // We only need one event because the filter contains terminal events only.
-    // Workflow step timeouts limit individual steps, not the whole HTTP request
-    // or time spent queued. There is deliberately no separate request timer.
+    // next() waits for one terminal event. Each Workflow step has its own
+    // timeout; the HTTP request waits until a terminal event arrives.
     const completion = await subscription.next()
 
-    // `done` means the subscription ended without another event. Otherwise
-    // `value` contains the event. Only workflow_completed carries our result;
-    // an errored/terminated instance must not produce a download link.
+    // A completed Workflow carries the sending result. An ended subscription
+    // or another terminal event is handled as a failed confirmation request.
     if (completion.done || completion.value.type !== "workflow_completed") {
       throw new Error(
         `Delivery confirmation Workflow ${workflow.id} did not complete successfully.`
       )
     }
 
-    // output is whatever run() returned, not the PDF bytes. Our contract is
-    // { objectKey }, identifying the final PDF in private R2 storage. The `as`
-    // annotation tells TypeScript that contract; it does not transform the data.
-    const { objectKey } = completion.value.output as DeliveryConfirmationWorkflowResult
-    // The signed GET URL grants temporary access to that one private object.
-    // The signing helper also produces a PUT URL, but we return only the GET URL.
-    const { readUrl } = await createR2DocumentUrls(objectKey, env)
-
-    // Returning JSON does not itself open a browser download. The button
-    // handler reads this URL and starts the download. R2 attachment metadata
-    // (set when storing the PDF) will tell the browser to download rather than
-    // display it. The browser's settings decide whether to show a save dialog.
-    return Response.json({ url: readUrl }, {
+    // output is whatever run() returned. Our contract is { messageId }, the
+    // identifier returned by Cloudflare's EMAIL.send().
+    const { messageId } = completion.value.output as DeliveryConfirmationWorkflowResult
+    // The response confirms Cloudflare accepted the email. Subsequent delivery
+    // can be checked by message ID in Email Sending activity.
+    return Response.json({ messageId }, {
       headers: { "Cache-Control": "no-store" },
     })
   } catch (error) {
-    // A Workflow step failure arrives as an event above, where we throw; request
-    // and signing errors also reach here. One generic response lets the client
-    // show an error and enable the button for a new preparation request. Keep
-    // the actual exception in server logs without exposing it to the browser.
-    console.error("Could not prepare delivery confirmation.", error)
-    return errorResponse("לא הצלחנו להכין את אישור המסירה. נסו שוב.", 503)
+    // A Workflow failure arrives as an event above, where we throw; request
+    // errors also reach here. One generic response lets the client show an
+    // error and offer another request. Server logs retain the original details.
+    // An ambiguous send failure or lost response may occur after acceptance.
+    console.error("Could not send delivery confirmation.", error)
+    return errorResponse("לא הצלחנו לשלוח את אישור המסירה בדוא״ל. נסו שוב.", 503)
   }
 }
 

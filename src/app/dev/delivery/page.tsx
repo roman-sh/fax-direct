@@ -168,15 +168,15 @@ export default function DeliveryPreview() {
       </section>
 
       <PreviewCase
-        label="delivered — confirmation download"
-        note="Click the underlined action to see a two-second preparing state. This preview makes no API request and downloads no file."
+        label="delivered — confirmation email"
+        note="Open the confirmation popover, enter an email, and submit to see a two-second sending state followed by success. This preview sends no email."
       >
         <StatusCard fax={fax(FAX_STATUS.DELIVERED, 2, 2)} />
       </PreviewCase>
 
       <PreviewCase
-        label="delivered — confirmation download fails"
-        note="Click to preview the inline error after two seconds, then click again to retry. No session or backend is involved."
+        label="delivered — confirmation email fails"
+        note="Submit an email to preview the popover error after two seconds, then retry. No session or backend is involved."
       >
         <StatusCard
           fax={fax(FAX_STATUS.DELIVERED, 2, 2)}
@@ -230,12 +230,12 @@ function StatusCard({
 }) {
   const [activeStep, setActiveStep] = useLocalStep(3)
 
-  // Exercise the real button states without generating PDFs or navigating away.
-  async function previewConfirmationDownload() {
+  // The production popover uses this sender to preview feedback locally.
+  async function previewConfirmationEmail(_email: string) {
     await new Promise((resolve) => setTimeout(resolve, 2_000))
 
     if (confirmationFails) {
-      throw new Error("Preview confirmation failure.")
+      throw new Error("לא הצלחנו לשלוח את אישור המסירה בדוא״ל. נסו שוב.")
     }
   }
 
@@ -304,7 +304,7 @@ function StatusCard({
           onStartNewFax={() => {}}
           onEditNumber={() => setActiveStep(2)}
           onEditDocument={() => setActiveStep(1)}
-          onDownloadConfirmation={previewConfirmationDownload}
+          onSendConfirmation={previewConfirmationEmail}
         />
       </FlowCard>
     </>
