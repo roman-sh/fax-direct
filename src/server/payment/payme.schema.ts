@@ -7,6 +7,7 @@ import { z } from "zod"
 /*
  * Historical Bit generate-sale response captured on 2026-09-29 (HTTP 200).
  * Fields marked with "<-- validated" are checked by the schema below.
+ * Hosted checkout now uses the "multi" method.
  * {
  *   "status_code": 0, <-- validated
  *   "sale_url": "https://sandbox.payme.io/sale/generate/SALE1790-713021LJ-ZOOBFVUO-WPJKJHDD", <-- validated
@@ -15,7 +16,7 @@ import { z } from "zod"
  *   "price": 2500, <-- validated
  *   "transaction_id": "REF0-0000-0001", <-- validated
  *   "currency": "ILS", <-- validated
- *   "sale_payment_method": "bit", <-- validated
+ *   "sale_payment_method": "bit", <-- historical method
  *   "session": "6dZr1aN4"
  * }
  */
@@ -29,7 +30,7 @@ export const payMeGenerateSaleSuccessSchema = z.object({
   price: z.number().int().positive(),
   transaction_id: z.string().min(1),
   currency: z.literal("ILS"),
-  sale_payment_method: z.literal("bit"),
+  sale_payment_method: z.literal("multi"),
 })
 
 /** A rejected PayMe request still normally arrives with HTTP status 200. */

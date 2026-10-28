@@ -11,10 +11,12 @@ import { FaxDeliveryStatusStep } from "@/components/fax-flow/fax-delivery-status
 import { FlowCard, type FaxStep } from "@/components/fax-flow/flow-card"
 import { PaymentStep } from "@/components/fax-flow/payment-step"
 import { PaymentCheckout } from "@/components/fax-flow/payment-checkout"
+import { PaymentStatusMessage } from "@/components/fax-flow/payment-status-message"
 import { RecipientStep } from "@/components/fax-flow/recipient-step"
 import { SendFirstStep } from "@/components/fax-flow/send-first-step"
 import type { PaymentStartState } from "@/components/fax-flow/use-payment"
 import { HowItWorks } from "@/components/how-it-works"
+import { Button } from "@/components/ui/button"
 import { formatFaxQuote } from "@/lib/format-fax-quote"
 import { FAX_STATUS } from "@/shared/session/fax-session-status"
 import type {
@@ -83,8 +85,44 @@ export default function CardDeckPreview() {
   return (
     <PreviewPage
       title="Card stack"
-      intro="The proposed send-first confirmation comes first, followed by the existing payment and resend layouts. All send and payment actions here are local simulations."
+      intro="Payment messages and the paid delivery stamp come first, followed by the send-first confirmation, payment, and resend layouts. All send and payment actions here are local simulations."
     >
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-baseline gap-3 border-b border-border pb-2">
+          <h2 className="font-mono text-sm font-semibold">Payment messages</h2>
+          <p className="text-sm text-muted-foreground">
+            Preparation, return confirmation, and errors share the same white checkout surface. Static previews — no requests or redirects.
+          </p>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-3">
+          <div className="h-96 overflow-hidden rounded-lg border border-border">
+            <PaymentStatusMessage message="מכינים את התשלום…" />
+          </div>
+          <div className="h-96 overflow-hidden rounded-lg border border-border">
+            <PaymentStatusMessage message="מאשרים את התשלום…" />
+          </div>
+          <div className="h-96 overflow-hidden rounded-lg border border-border">
+            <PaymentStatusMessage message="לא הצלחנו לפתוח את התשלום. נסו שוב." isError>
+              <Button type="button">נסו שוב</Button>
+            </PaymentStatusMessage>
+          </div>
+        </div>
+      </section>
+
+      <PreviewCase
+        label="delivered — paid stamp"
+        note="A subtle שולם stamp sits beside the delivery title and wraps below it when space is limited. A paid session offers New fax instead of Pay."
+      >
+        <Deck
+          initialStep={3}
+          hasDocument
+          hasRecipient
+          sendFirst
+          delivered
+          payment={{ status: "paid", checkoutUrl: null }}
+        />
+      </PreviewCase>
+
       <PreviewCase
         label="send first — summary and payment acknowledgment"
         note="Check the box and Send: acknowledgment switches to the status card before progress starts. Simulated delivery then reveals Pay, which opens the shared modal with inert checkout content. No fax, payment, or email API is called."
@@ -104,20 +142,6 @@ export default function CardDeckPreview() {
         note="Pay opens the modal and shows a simulated error. Retry stays inside the modal; Close returns to the delivered fax."
       >
         <Deck initialStep={3} hasDocument hasRecipient sendFirst delivered paymentFails />
-      </PreviewCase>
-
-      <PreviewCase
-        label="delivered — already paid"
-        note="A paid session offers New fax instead of Pay. In the live flow, the webhook-driven session update makes this change and closes checkout."
-      >
-        <Deck
-          initialStep={3}
-          hasDocument
-          hasRecipient
-          sendFirst
-          delivered
-          payment={{ status: "paid", checkoutUrl: null }}
-        />
       </PreviewCase>
 
       <PreviewCase
@@ -391,6 +415,7 @@ function Deck({
             onSendConfirmation={async () => {
               await new Promise((resolve) => setTimeout(resolve, 1_000))
             }}
+            isPaid={previewPayment?.status === "paid"}
             paymentAction={previewPayment?.status !== "paid" ? (
               <PaymentCheckout
                 payment={previewPayment}

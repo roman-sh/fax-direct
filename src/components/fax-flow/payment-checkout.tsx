@@ -4,8 +4,8 @@ import { useState } from "react"
 import { CreditCard } from "lucide-react"
 
 import { usePayment, type PaymentStartState } from "@/components/fax-flow/use-payment"
+import { PaymentStatusMessage } from "@/components/fax-flow/payment-status-message"
 import { Button } from "@/components/ui/button"
-import { Spinner } from "@/components/ui/spinner"
 import { ViewerDialog, ViewerDialogHeader } from "@/components/ui/viewer-dialog"
 import { formatFaxQuote } from "@/lib/format-fax-quote"
 import { PAYMENT_STATUS } from "@/shared/session/fax-session-status"
@@ -65,7 +65,7 @@ export function PaymentCheckout({
         onOpenInNewTab={() => setIsOpen(false)}
         closeLabel="סגירת חלון התשלום"
       />
-      <div className="min-h-0 flex-1">
+      <div className="min-h-0 flex-1 bg-white">
         {checkoutUrl ? (
           <iframe
             src={checkoutUrl}
@@ -76,15 +76,11 @@ export function PaymentCheckout({
             className="block h-full w-full border-0 bg-white"
           />
         ) : error && (requestState.status === "error" || !isStarting) ? (
-          <div className="flex h-full flex-col items-center justify-center gap-3 p-5 text-center">
-            <p role="alert" className="text-sm text-destructive">{error}</p>
+          <PaymentStatusMessage message={error} isError>
             <Button type="button" onClick={() => void startPayment()}>נסו שוב</Button>
-          </div>
+          </PaymentStatusMessage>
         ) : (
-          <div role="status" className="flex h-full flex-col items-center justify-center gap-3 p-5 text-center text-muted-foreground">
-            <Spinner className="size-7 text-brand" />
-            <p>מכינים את התשלום…</p>
-          </div>
+          <PaymentStatusMessage message="מכינים את התשלום…" />
         )}
       </div>
     </ViewerDialog>

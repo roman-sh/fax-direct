@@ -55,6 +55,7 @@ type FaxDeliveryStatusStepProps = {
   onEditDocument: () => void
   /** Unpaid delivered sessions provide checkout here; paid sessions offer New fax. */
   paymentAction?: ReactNode
+  isPaid?: boolean
   /** Replaces the real email request in session-free dev previews. */
   onSendConfirmation?: (email: string) => Promise<void>
 }
@@ -86,6 +87,7 @@ export function FaxDeliveryStatusStep({
   onEditNumber,
   onEditDocument,
   paymentAction,
+  isPaid = false,
   onSendConfirmation,
 }: FaxDeliveryStatusStepProps) {
   const [isSendingConfirmation, setIsSendingConfirmation] = useState(false)
@@ -169,16 +171,23 @@ export function FaxDeliveryStatusStep({
           )}
         >
           <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-3" role="status">
-              <DeliveryStateIcon tone={presentation.tone} />
-              <h3
-                className={cn(
-                  "text-lg font-semibold",
-                  TONE_TEXT_CLASS[presentation.tone]
-                )}
-              >
-                {presentation.title}
-              </h3>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3" role="status">
+              <div className="flex min-w-0 items-center gap-3">
+                <DeliveryStateIcon tone={presentation.tone} />
+                <h3
+                  className={cn(
+                    "text-lg font-semibold",
+                    TONE_TEXT_CLASS[presentation.tone]
+                  )}
+                >
+                  {presentation.title}
+                </h3>
+              </div>
+              {isDelivered && isPaid ? (
+                <span className="ms-auto shrink-0 -rotate-6 cursor-default select-none rounded-md border-2 border-success/40 px-3 py-0.5 text-base font-semibold text-success/80">
+                  שולם
+                </span>
+              ) : null}
             </div>
             {isDelivered ? (
               <div className="flex flex-col items-start gap-2 ps-10">

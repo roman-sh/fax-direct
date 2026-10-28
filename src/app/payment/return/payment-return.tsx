@@ -2,7 +2,7 @@
 
 import { useEffect } from "react"
 
-import { Spinner } from "@/components/ui/spinner"
+import { PaymentStatusMessage } from "@/components/fax-flow/payment-status-message"
 
 /**
  * Keeps PayMe's browser return useful in both checkout contexts.
@@ -20,11 +20,8 @@ export function PaymentReturn() {
   }, [])
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-background px-6">
-      <div className="flex flex-col items-center gap-3 text-center text-muted-foreground">
-        <Spinner className="size-7 text-brand" />
-        <p>מאשרים את התשלום…</p>
-      </div>
+    <main className="h-dvh bg-white">
+      <PaymentStatusMessage message="מאשרים את התשלום…" />
     </main>
   )
 }

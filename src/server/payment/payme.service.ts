@@ -1,5 +1,5 @@
 /**
- * Implements Fax Direct's PayMe boundary for creating one hosted Bit sale.
+ * Implements Fax Direct's PayMe boundary for creating one hosted multi-method sale.
  * Application orchestration, persistence, and browser state remain elsewhere.
  */
 import {
@@ -28,7 +28,7 @@ export type GeneratePayMeSaleResult = {
   /** Currency echoed by PayMe. */
   currency: "ILS"
   /** Payment method echoed by PayMe. */
-  paymentMethod: "bit"
+  paymentMethod: "multi"
   /** Numeric sale code assigned by PayMe. */
   payMeSaleCode: number
   /** Unique sale identifier assigned by PayMe. */
@@ -63,7 +63,7 @@ export class PayMeService {
   }
 
   /**
-   * Creates a regular J4 Bit sale and returns the hosted checkout details.
+   * Creates a regular J4 multi-method sale and returns the hosted checkout details.
    * PayMe reports ordinary API rejections in JSON with HTTP status 200, so the
    * response body's `status_code` is authoritative rather than `response.ok`.
    *
@@ -91,7 +91,8 @@ export class PayMeService {
         product_name: productName,
         transaction_id: transactionId,
         sale_type: "sale",
-        sale_payment_method: "bit",
+        // PayMe shows the payment methods enabled for this merchant.
+        sale_payment_method: "multi",
         sale_callback_url: callbackUrl,
         // Returns the customer to our own delivery status instead of leaving
         // them on PayMe's confirmation page. This redirect only restores the UI;

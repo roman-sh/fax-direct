@@ -405,6 +405,7 @@ function HydratedFaxFlow({
               onStartNewFax={onStartNewFax}
               onEditNumber={() => handleOpenStep(2)}
               onEditDocument={() => handleOpenStep(1)}
+              isPaid={session.payment?.status === PAYMENT_STATUS.paid}
               paymentAction={session.payment?.status !== PAYMENT_STATUS.paid ? (
                 <PaymentCheckout payment={session.payment} quote={quote} />
               ) : undefined}
