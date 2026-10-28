@@ -53,6 +53,8 @@ type FaxDeliveryStatusStepProps = {
   onStartNewFax: () => void
   onEditNumber: () => void
   onEditDocument: () => void
+  /** Unpaid delivered sessions provide checkout here; paid sessions offer New fax. */
+  paymentAction?: ReactNode
   /** Replaces the real email request in session-free dev previews. */
   onSendConfirmation?: (email: string) => Promise<void>
 }
@@ -66,8 +68,8 @@ type DeliveryPresentation = {
 }
 
 /**
- * Replaces the payment summary inside the third card once the authoritative
- * session confirms payment. Renders exclusively from `session.fax` snapshots;
+ * Replaces the confirmation inside the third card after send acknowledgment.
+ * Renders delivery progress exclusively from `session.fax` snapshots;
  * the activity feed below is presentation history and never drives state.
  */
 export function FaxDeliveryStatusStep({
@@ -83,6 +85,7 @@ export function FaxDeliveryStatusStep({
   onStartNewFax,
   onEditNumber,
   onEditDocument,
+  paymentAction,
   onSendConfirmation,
 }: FaxDeliveryStatusStepProps) {
   const [isSendingConfirmation, setIsSendingConfirmation] = useState(false)
@@ -93,9 +96,8 @@ export function FaxDeliveryStatusStep({
   const entries = useFaxActivityLog(fax, formatters)
   const presentation = getDeliveryPresentation(fax)
   const isFailed = fax?.status === FAX_STATUS.FAILED
-  // Only a delivered fax offers a fresh session. A failure is still a paid
-  // session with a retry the customer has not used, so sending it away would
-  // mean forfeiting what they already paid for.
+  // A failed fax keeps retry and editing actions in the current session.
+  // A delivered fax offers a fresh session for another document.
   const isDelivered = fax?.status === FAX_STATUS.DELIVERED
   // A settled fax receives no further snapshots, so a sweep there would be a
   // heartbeat for something that has stopped rather than a sign of life.
@@ -135,7 +137,7 @@ export function FaxDeliveryStatusStep({
               onEditNumber={onEditNumber}
               onEditDocument={onEditDocument}
             />
-          ) : isDelivered ? (
+          ) : isDelivered ? paymentAction ?? (
             <Button
               type="button"
               size="lg"

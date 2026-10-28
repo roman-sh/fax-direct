@@ -22,10 +22,10 @@ export function HowItWorks({ price }: { price: FaxSessionQuote }) {
         <CircleHelp className="text-brand" aria-hidden="true" />
         <AlertTitle id="how-it-works-title">איך זה עובד?</AlertTitle>
         <AlertDescription className="leading-relaxed">
-          מעלים מסמך, מזינים מספר פקס בישראל ומשלמים {formatFaxQuote(price)}{" "}
-          בתשלום חד־פעמי ומאובטח באמצעות PayMe. לאחר התשלום ניתן לעקוב אחר מצב
-          השליחה בזמן אמת. אין צורך בהרשמה או במנוי. המסמך נמחק מהמערכת לאחר
-          24 שעות. {" "}
+          מעלים מסמך, מזינים מספר פקס בישראל ושולחים. עוקבים אחר מצב השליחה
+          בזמן אמת, ומשלמים {formatFaxQuote(price)} רק לאחר מסירה מוצלחת,
+          בתשלום חד־פעמי ומאובטח באמצעות PayMe. אם הפקס לא יימסר, לא יידרש
+          תשלום. אין צורך בהרשמה או במנוי. המסמך נמחק מהמערכת לאחר 24 שעות.{" "}
           <SupportedFormatsPopover />
         </AlertDescription>
       </Alert>

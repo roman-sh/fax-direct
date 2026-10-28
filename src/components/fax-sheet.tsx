@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, type ReactNode } from "react"
-import { CircleAlert, CreditCard, FileText, Phone, Send } from "lucide-react"
+import { CircleAlert, FileText, Phone, Send } from "lucide-react"
 
 import { DocumentStep } from "@/components/fax-flow/document-step"
 import { FaxDeliveryStatusStep } from "@/components/fax-flow/fax-delivery-status-step"
@@ -12,12 +12,14 @@ import {
   type FaxStep,
 } from "@/components/fax-flow/flow-card"
 import { PaymentStep } from "@/components/fax-flow/payment-step"
+import { PaymentCheckout } from "@/components/fax-flow/payment-checkout"
 import { RecipientStep } from "@/components/fax-flow/recipient-step"
+import { SendFirstStep } from "@/components/fax-flow/send-first-step"
 import { useDocumentSelection } from "@/components/fax-flow/use-document-selection"
 import { useDocumentUpload } from "@/components/fax-flow/use-document-upload"
 import { useFaxRetry } from "@/components/fax-flow/use-fax-retry"
+import { useFaxSend } from "@/components/fax-flow/use-fax-send"
 import { useFaxSession } from "@/components/fax-flow/use-fax-session"
-import { usePayment } from "@/components/fax-flow/use-payment"
 import { useRecipientSave } from "@/components/fax-flow/use-recipient-save"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -114,21 +116,24 @@ function HydratedFaxFlow({
   const [activeStep, setActiveStep] = useState<FaxStep>(() =>
     getRestoredStep(session)
   )
-  // A fresh payment starts delivery automatically, not a manual resend.
   // Editing a failed fax opens a resend review even after saving new inputs
-  // clears that failure. Restore that review for a paid session with no fax.
+  // clears that failure. A paid session with no fax restores its resend review.
   const [isEditingFailedFax, setIsEditingFailedFax] = useState(
     session.payment?.status === PAYMENT_STATUS.paid && session.fax === null
   )
-  // Checking `fax` as well keeps restoration resilient if the payment field
-  // ever disagrees with an existing fax record.
-  const isDeliveryPhase =
-    session.payment?.status === PAYMENT_STATUS.paid || session.fax !== null
-  // Only the failed-fax editing flow needs a manual send after payment.
+  const faxSend = useFaxSend()
+  const faxRetry = useFaxRetry(session.fax)
+  const isSubmitting =
+    faxSend.state.status === "starting" || faxRetry.state.status === "starting"
+  // HTTP acknowledgment switches to the existing status card before the first
+  // fax snapshot arrives. A restored browser uses the DO's fax state instead.
+  const [isDeliveryRequested, setIsDeliveryRequested] = useState(false)
+  const isDeliveryPhase = isDeliveryRequested || session.fax !== null
+  // An unpaid failed fax can be edited and retried just like a paid one.
   const isAwaitingResend =
-    session.payment?.status === PAYMENT_STATUS.paid &&
-    session.fax === null &&
-    isEditingFailedFax
+    isEditingFailedFax &&
+    (session.fax === null || session.fax.status === FAX_STATUS.FAILED)
+  const sendState = isAwaitingResend ? faxRetry.state : faxSend.state
   // A final failure reopens editing. Keep it open while a replacement is being
   // validated, even after accepting it clears the failed delivery record.
   const isDeliveryLocked =
@@ -146,7 +151,7 @@ function HydratedFaxFlow({
       : null
   const quote = readyDocument ? session.quote : null
 
-  // While the paid fax may not be edited the flow snaps to the delivery-status
+  // While an active fax may not be edited the flow snaps to the delivery-status
   // card and stays there. Keying on the lock also pulls a tab that was editing
   // after a failure back to card 3 when a retry starts elsewhere.
   useEffect(() => {
@@ -158,12 +163,7 @@ function HydratedFaxFlow({
     readyDocument ? (session.recipient?.displayValue ?? "") : ""
   )
   const documentUpload = useDocumentUpload()
-  const payment = usePayment(session.payment)
-  const isCreatingCheckout =
-    payment.state.status === "starting" ||
-    session.payment?.status === PAYMENT_STATUS.initiated
   const recipientSave = useRecipientSave()
-  const faxRetry = useFaxRetry(session.fax)
   const { file, selection, selectFile } = useDocumentSelection({
     maxFileBytes,
   })
@@ -196,7 +196,7 @@ function HydratedFaxFlow({
   const pageCount = readyDocument?.pageCount ?? null
 
   function handleFileSelection(nextFile: File | null) {
-    if (isDeliveryLocked || isCreatingCheckout) {
+    if (isDeliveryLocked || isSubmitting) {
       return
     }
 
@@ -208,7 +208,7 @@ function HydratedFaxFlow({
   }
 
   function handleOpenStep(step: FaxStep) {
-    if ((isDeliveryLocked || isCreatingCheckout) && step !== 3) {
+    if ((isDeliveryLocked || isSubmitting) && step !== 3) {
       return
     }
 
@@ -293,20 +293,32 @@ function HydratedFaxFlow({
     }
   }
 
-  async function handleStartPayment() {
-    if (!readyDocument || !quote || isDeliveryPhase) {
-      return
-    }
-
-    await payment.start()
-  }
-
   async function handleFaxRetry() {
     if (!readyDocument) {
       return
     }
 
-    await faxRetry.retry()
+    const accepted = await faxRetry.retry()
+    if (accepted) {
+      setIsEditingFailedFax(false)
+      setIsDeliveryRequested(true)
+      setActiveStep(3)
+    }
+  }
+
+  async function handleFaxSend() {
+    if (!readyDocument || !session.recipient || !quote) return
+
+    if (isAwaitingResend) {
+      await handleFaxRetry()
+      return
+    }
+
+    const accepted = await faxSend.send()
+    if (accepted) {
+      setIsDeliveryRequested(true)
+      setActiveStep(3)
+    }
   }
 
   return (
@@ -322,7 +334,7 @@ function HydratedFaxFlow({
           summary={fileSummary}
           icon={<FileText className="size-4" />}
           onOpen={handleOpenStep}
-          locked={isDeliveryLocked || isCreatingCheckout}
+          locked={isDeliveryLocked || isSubmitting}
         >
           <DocumentStep
             document={displayedDocument}
@@ -344,7 +356,7 @@ function HydratedFaxFlow({
           summary={recipientSummary}
           icon={<Phone className="size-4" />}
           onOpen={handleOpenStep}
-          locked={isDeliveryLocked || isCreatingCheckout}
+          locked={isDeliveryLocked || isSubmitting}
         >
           <RecipientStep
             isActive={activeStep === 2}
@@ -365,7 +377,7 @@ function HydratedFaxFlow({
               ? "סטטוס השליחה"
               : isAwaitingResend
                 ? "שליחה חוזרת"
-                : "תשלום ושליחה"
+                : "אישור ושליחה"
           }
           summary={
             isDeliveryPhase && !isAwaitingResend
@@ -374,13 +386,7 @@ function HydratedFaxFlow({
                 ? "מוכן לשליחה"
                 : formatFaxQuote(quote)
           }
-          icon={
-            isDeliveryPhase ? (
-              <Send className="size-4" />
-            ) : (
-              <CreditCard className="size-4" />
-            )
-          }
+          icon={<Send className="size-4" />}
           onOpen={handleOpenStep}
         >
           {isDeliveryPhase && !isAwaitingResend ? (
@@ -399,8 +405,11 @@ function HydratedFaxFlow({
               onStartNewFax={onStartNewFax}
               onEditNumber={() => handleOpenStep(2)}
               onEditDocument={() => handleOpenStep(1)}
+              paymentAction={session.payment?.status !== PAYMENT_STATUS.paid ? (
+                <PaymentCheckout payment={session.payment} quote={quote} />
+              ) : undefined}
             />
-          ) : (
+          ) : isAwaitingResend && session.payment?.status === PAYMENT_STATUS.paid ? (
             <PaymentStep
               fileSummary={readyDocument?.originalName ?? fileSummary}
               recipientSummary={
@@ -408,7 +417,7 @@ function HydratedFaxFlow({
               }
               pageCount={pageCount}
               payment={session.payment}
-              paymentStart={payment.state}
+              paymentStart={{ status: "idle" }}
               quote={quote}
               isResend={isAwaitingResend}
               isSending={faxRetry.state.status === "starting"}
@@ -418,8 +427,18 @@ function HydratedFaxFlow({
                   : null
               }
               onBack={() => handleOpenStep(2)}
-              onStartPayment={handleStartPayment}
               onSend={() => void handleFaxRetry()}
+            />
+          ) : (
+            <SendFirstStep
+              fileSummary={readyDocument?.originalName ?? fileSummary}
+              recipientSummary={session.recipient?.displayValue ?? recipientSummary}
+              pageCount={pageCount}
+              quote={quote}
+              isSending={isSubmitting}
+              sendError={sendState.status === "error" ? sendState.message : null}
+              onBack={() => handleOpenStep(2)}
+              onSend={() => void handleFaxSend()}
             />
           )}
         </FlowCard>

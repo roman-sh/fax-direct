@@ -1,11 +1,10 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Dialog } from "@base-ui/react/dialog"
-import { ExternalLink, X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { ViewerDialog, ViewerDialogHeader } from "@/components/ui/viewer-dialog"
 
 type DocumentPreviewProps = {
   documentName: string
@@ -44,31 +43,26 @@ export function DocumentPreview({
   const [isOpen, setIsOpen] = useState(false)
 
   return (
-    <Dialog.Root open={isOpen} onOpenChange={setIsOpen}>
-      <Dialog.Trigger
-        type="button"
-        className="text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-brand focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
-      >
-        תצוגה מקדימה
-      </Dialog.Trigger>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm" />
-        <Dialog.Popup
-          dir="rtl"
-          className="fixed top-1/2 left-1/2 z-50 flex h-dvh w-full max-w-6xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden bg-card/90 backdrop-blur-md outline-none sm:h-[92dvh] sm:w-[calc(100vw-2rem)] sm:rounded-[6px] sm:shadow-[0_24px_80px_-20px_rgba(0,0,0,0.35)] sm:ring-1 sm:ring-black/10"
+    <ViewerDialog
+      open={isOpen}
+      onOpenChange={setIsOpen}
+      trigger={
+        <button
+          type="button"
+          className="text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-brand focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
         >
-          {/* Mount only while open: close aborts an unfinished URL request
-              and reopening starts with no old PDF or expired URL in view. */}
-          {isOpen && (
-            <PreviewContent
-              documentName={documentName}
-              previewPdfUrl={previewPdfUrl}
-              onOpenInNewTab={() => setIsOpen(false)}
-            />
-          )}
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+          תצוגה מקדימה
+        </button>
+      }
+    >
+      {/* Closing unmounts this loader and aborts an unfinished URL request.
+          Reopening requests fresh access to the session's PDF. */}
+      <PreviewContent
+        documentName={documentName}
+        previewPdfUrl={previewPdfUrl}
+        onOpenInNewTab={() => setIsOpen(false)}
+      />
+    </ViewerDialog>
   )
 }
 
@@ -126,45 +120,13 @@ function PreviewContent({
 
   return (
     <>
-      <header className="@container/preview-header flex shrink-0 items-center justify-between gap-3 border-b border-border/50 bg-muted/20 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-5">
-        <div className="min-w-0 flex-1">
-          <Dialog.Title className="truncate text-base font-semibold">
-            תצוגה מקדימה
-          </Dialog.Title>
-          <Dialog.Description
-            className="mt-1 truncate text-sm text-muted-foreground"
-            data-clarity-mask="true"
-          >
-            <bdi dir="auto">{documentName}</bdi>
-          </Dialog.Description>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {state.status === "ready" ? (
-            <a
-              href={state.documentUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={onOpenInNewTab}
-              aria-label="פתיחה בלשונית חדשה"
-              title="פתיחה בלשונית חדשה"
-              data-clarity-mask="true"
-              className="inline-flex size-11 shrink-0 items-center justify-center gap-2 rounded-lg text-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40 @[32rem]/preview-header:w-auto @[32rem]/preview-header:px-3"
-            >
-              <ExternalLink className="size-5" aria-hidden="true" />
-              <span className="hidden whitespace-nowrap @[32rem]/preview-header:inline">
-                פתיחה בלשונית חדשה
-              </span>
-            </a>
-          ) : null}
-          <Dialog.Close
-            type="button"
-            aria-label="סגירת התצוגה המקדימה"
-            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-foreground transition-colors hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
-          >
-            <X className="size-6" strokeWidth={2.5} aria-hidden="true" />
-          </Dialog.Close>
-        </div>
-      </header>
+      <ViewerDialogHeader
+        title="תצוגה מקדימה"
+        description={<bdi dir="auto">{documentName}</bdi>}
+        externalUrl={state.status === "ready" ? state.documentUrl : undefined}
+        onOpenInNewTab={onOpenInNewTab}
+        closeLabel="סגירת התצוגה המקדימה"
+      />
       <div className="min-h-0 flex-1">
         <PreviewBody
           state={state}

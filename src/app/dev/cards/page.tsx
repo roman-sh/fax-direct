@@ -7,13 +7,18 @@ import marketConfig from "../../../../config/market.il.json"
 
 import { PreviewCase, PreviewPage, useLocalStep } from "@/app/dev/_preview"
 import { DocumentStep } from "@/components/fax-flow/document-step"
+import { FaxDeliveryStatusStep } from "@/components/fax-flow/fax-delivery-status-step"
 import { FlowCard, type FaxStep } from "@/components/fax-flow/flow-card"
 import { PaymentStep } from "@/components/fax-flow/payment-step"
+import { PaymentCheckout } from "@/components/fax-flow/payment-checkout"
 import { RecipientStep } from "@/components/fax-flow/recipient-step"
+import { SendFirstStep } from "@/components/fax-flow/send-first-step"
 import type { PaymentStartState } from "@/components/fax-flow/use-payment"
 import { HowItWorks } from "@/components/how-it-works"
 import { formatFaxQuote } from "@/lib/format-fax-quote"
+import { FAX_STATUS } from "@/shared/session/fax-session-status"
 import type {
+  FaxSessionFax,
   FaxSessionPayment,
   FaxSessionQuote,
 } from "@/shared/session/fax-session.types"
@@ -53,6 +58,22 @@ const PREVIEW_CHECKOUT_HTML = `<!doctype html>
 </main>
 </html>`
 
+const PREVIEW_MODAL_CHECKOUT_HTML = `<!doctype html>
+<html lang="he" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { display: grid; place-items: center; background: white; color: #252018; font: 16px system-ui; }
+  main { max-width: 28rem; padding: 24px; text-align: center; }
+</style>
+<main>
+  <h1>עמוד התשלום של PayMe</h1>
+  <p>כאן יוצג עמוד התשלום שמתקבל מהשרת.</p>
+  <p>תצוגת הדגמה בלבד — לא ניתן לשלם.</p>
+</main>
+</html>`
+
 /**
  * The three-card stack at each position in the flow. Every card is rendered,
  * so the collapsed strips can be judged alongside the open one — the part the
@@ -62,8 +83,63 @@ export default function CardDeckPreview() {
   return (
     <PreviewPage
       title="Card stack"
-      intro="The flow's three cards at each position, including the two resend states that are otherwise only reachable by paying for a fax and having it fail."
+      intro="The proposed send-first confirmation comes first, followed by the existing payment and resend layouts. All send and payment actions here are local simulations."
     >
+      <PreviewCase
+        label="send first — summary and payment acknowledgment"
+        note="Check the box and Send: acknowledgment switches to the status card before progress starts. Simulated delivery then reveals Pay, which opens the shared modal with inert checkout content. No fax, payment, or email API is called."
+      >
+        <Deck initialStep={3} hasDocument hasRecipient sendFirst />
+      </PreviewCase>
+
+      <PreviewCase
+        label="delivered — payment modal"
+        note="Pay shows a one-second preparation state, then an inert checkout. Close and reopen to reuse it. This preview never requests a real sale."
+      >
+        <Deck initialStep={3} hasDocument hasRecipient sendFirst delivered />
+      </PreviewCase>
+
+      <PreviewCase
+        label="delivered — payment request fails"
+        note="Pay opens the modal and shows a simulated error. Retry stays inside the modal; Close returns to the delivered fax."
+      >
+        <Deck initialStep={3} hasDocument hasRecipient sendFirst delivered paymentFails />
+      </PreviewCase>
+
+      <PreviewCase
+        label="delivered — already paid"
+        note="A paid session offers New fax instead of Pay. In the live flow, the webhook-driven session update makes this change and closes checkout."
+      >
+        <Deck
+          initialStep={3}
+          hasDocument
+          hasRecipient
+          sendFirst
+          delivered
+          payment={{ status: "paid", checkoutUrl: null }}
+        />
+      </PreviewCase>
+
+      <PreviewCase
+        label="send first — submitting"
+        note="Loading presentation only: the checkbox, Send, and Back actions are disabled."
+      >
+        <Deck initialStep={3} hasDocument hasRecipient sendFirst isSending />
+      </PreviewCase>
+
+      <PreviewCase
+        label="send first — request failed"
+        note="The request error appears beside the send action. The checkbox remains available; no provider or session is involved."
+      >
+        <Deck
+          initialStep={3}
+          hasDocument
+          hasRecipient
+          sendFirst
+          sendError="לא הצלחנו להתחיל את השליחה. נסו שוב."
+        />
+      </PreviewCase>
+
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-baseline gap-3 border-b border-border pb-2">
           <h2 className="font-mono text-sm font-semibold">How it works</h2>
@@ -171,6 +247,11 @@ function Deck({
   paymentStart = { status: "idle" },
   isResend = false,
   locked = false,
+  sendFirst = false,
+  isSending = false,
+  sendError = null,
+  delivered = false,
+  paymentFails = false,
 }: {
   initialStep: FaxStep
   hasDocument: boolean
@@ -179,12 +260,55 @@ function Deck({
   paymentStart?: PaymentStartState
   isResend?: boolean
   locked?: boolean
+  sendFirst?: boolean
+  isSending?: boolean
+  sendError?: string | null
+  delivered?: boolean
+  paymentFails?: boolean
 }) {
   const [activeStep, setActiveStep] = useLocalStep(initialStep)
-  const [isPreviewCheckoutOpen, setIsPreviewCheckoutOpen] = useState(false)
-  const previewPayment: FaxSessionPayment | null = isPreviewCheckoutOpen
-    ? { status: "pending", checkoutUrl: "about:blank" }
-    : payment
+  const [previewPayment, setPreviewPayment] = useState(payment)
+  const [previewPaymentStart, setPreviewPaymentStart] = useState(paymentStart)
+  const [isPreviewSending, setIsPreviewSending] = useState(false)
+  const [previewSendError, setPreviewSendError] = useState(sendError)
+  const [isPreviewAccepted, setIsPreviewAccepted] = useState(delivered)
+  const [previewFax, setPreviewFax] = useState<FaxSessionFax | null>(delivered
+    ? { status: FAX_STATUS.DELIVERED, pagesSent: 2, pagesSubmitted: 2, error: null }
+    : null)
+  const isPreviewDelivery = sendFirst && isPreviewAccepted
+
+  // Acknowledgment changes the card before the first simulated provider update.
+  // These snapshots drive the same status component as the live session socket.
+  async function previewSend() {
+    setPreviewSendError(null)
+    setIsPreviewSending(true)
+    await new Promise((resolve) => setTimeout(resolve, 1_000))
+    setIsPreviewAccepted(true)
+    setIsPreviewSending(false)
+
+    const snapshots: FaxSessionFax[] = [
+      { status: FAX_STATUS.QUEUED, pagesSent: 0, pagesSubmitted: 2, error: null },
+      { status: FAX_STATUS.SENDING, pagesSent: 0, pagesSubmitted: 2, error: null },
+      { status: FAX_STATUS.SENDING, pagesSent: 1, pagesSubmitted: 2, error: null },
+      { status: FAX_STATUS.DELIVERED, pagesSent: 2, pagesSubmitted: 2, error: null },
+    ]
+    for (const snapshot of snapshots) {
+      await new Promise((resolve) => setTimeout(resolve, 1_500))
+      setPreviewFax(snapshot)
+    }
+  }
+  async function previewStartPayment() {
+    if (previewPayment?.status === "pending" && previewPayment.checkoutUrl) return
+
+    setPreviewPaymentStart({ status: "starting" })
+    await new Promise((resolve) => setTimeout(resolve, 1_000))
+    if (paymentFails) {
+      setPreviewPaymentStart({ status: "error", message: "לא הצלחנו לפתוח את התשלום. נסו שוב." })
+      return
+    }
+    setPreviewPayment({ status: "pending", checkoutUrl: "about:blank" })
+    setPreviewPaymentStart({ status: "idle" })
+  }
 
   return (
     <>
@@ -195,7 +319,7 @@ function Deck({
         summary={hasDocument ? DOCUMENT.originalName : "מסמך PDF"}
         icon={<FileText className="size-4" />}
         onOpen={setActiveStep}
-        locked={locked}
+        locked={locked || isSending || isPreviewSending || isPreviewDelivery}
       >
         <DocumentStep
           document={hasDocument ? DOCUMENT : null}
@@ -217,7 +341,7 @@ function Deck({
         summary={hasRecipient ? "077-4448706" : "מספר הנמען"}
         icon={<Phone className="size-4" />}
         onOpen={setActiveStep}
-        locked={locked}
+        locked={locked || isSending || isPreviewSending || isPreviewDelivery}
       >
         <RecipientStep
           isActive={activeStep === 2}
@@ -232,11 +356,11 @@ function Deck({
       <FlowCard
         step={3}
         activeStep={activeStep}
-        growWithContent
-        title={isResend ? "שליחה חוזרת" : "תשלום ושליחה"}
+        growWithContent={!isPreviewDelivery}
+        title={isPreviewDelivery ? "סטטוס השליחה" : sendFirst ? "אישור ושליחה" : isResend ? "שליחה חוזרת" : "תשלום ושליחה"}
         summary={isResend ? "מוכן לשליחה" : formatFaxQuote(QUOTE)}
         icon={
-          isResend ? (
+          sendFirst || isResend ? (
             <Send className="size-4" />
           ) : (
             <CreditCard className="size-4" />
@@ -244,24 +368,71 @@ function Deck({
         }
         onOpen={setActiveStep}
       >
-        <PaymentStep
-          fileSummary={DOCUMENT.originalName}
-          recipientSummary="077-4448706"
-          pageCount={DOCUMENT.pageCount}
-          previewPdfUrl={PREVIEW_PDF_URL}
-          previewCheckoutHtml={PREVIEW_CHECKOUT_HTML}
-          payment={
-            isResend ? { status: "paid", checkoutUrl: null } : previewPayment
-          }
-          paymentStart={paymentStart}
-          quote={QUOTE}
-          isResend={isResend}
-          isSending={false}
-          sendError={null}
-          onBack={() => setActiveStep(2)}
-          onStartPayment={() => setIsPreviewCheckoutOpen(true)}
-          onSend={() => {}}
-        />
+        {isPreviewDelivery ? (
+          <FaxDeliveryStatusStep
+            fax={previewFax}
+            fileSummary={DOCUMENT.originalName}
+            recipientSummary="077-4448706"
+            pageCount={DOCUMENT.pageCount}
+            locale="he-IL"
+            beat={0}
+            retryState={{ status: "idle" }}
+            isStartingNewFax={false}
+            onRetry={() => {}}
+            onEditNumber={() => setActiveStep(2)}
+            onEditDocument={() => setActiveStep(1)}
+            onStartNewFax={() => {
+              setIsPreviewAccepted(false)
+              setPreviewFax(null)
+              setPreviewPayment(null)
+              setPreviewPaymentStart({ status: "idle" })
+              setActiveStep(1)
+            }}
+            onSendConfirmation={async () => {
+              await new Promise((resolve) => setTimeout(resolve, 1_000))
+            }}
+            paymentAction={previewPayment?.status !== "paid" ? (
+              <PaymentCheckout
+                payment={previewPayment}
+                quote={QUOTE}
+                paymentStart={previewPaymentStart}
+                onStartPayment={previewStartPayment}
+                previewCheckoutHtml={PREVIEW_MODAL_CHECKOUT_HTML}
+              />
+            ) : undefined}
+          />
+        ) : sendFirst ? (
+          <SendFirstStep
+            fileSummary={DOCUMENT.originalName}
+            recipientSummary="077-4448706"
+            pageCount={DOCUMENT.pageCount}
+            previewPdfUrl={PREVIEW_PDF_URL}
+            quote={QUOTE}
+            isSending={isSending || isPreviewSending}
+            sendError={previewSendError}
+            onBack={() => setActiveStep(2)}
+            onSend={() => void previewSend()}
+          />
+        ) : (
+          <PaymentStep
+            fileSummary={DOCUMENT.originalName}
+            recipientSummary="077-4448706"
+            pageCount={DOCUMENT.pageCount}
+            previewPdfUrl={PREVIEW_PDF_URL}
+            previewCheckoutHtml={PREVIEW_CHECKOUT_HTML}
+            payment={
+              isResend ? { status: "paid", checkoutUrl: null } : previewPayment
+            }
+            paymentStart={previewPaymentStart}
+            quote={QUOTE}
+            isResend={isResend}
+            isSending={false}
+            sendError={null}
+            onBack={() => setActiveStep(2)}
+            onStartPayment={() => setPreviewPayment({ status: "pending", checkoutUrl: "about:blank" })}
+            onSend={() => {}}
+          />
+        )}
       </FlowCard>
     </>
   )

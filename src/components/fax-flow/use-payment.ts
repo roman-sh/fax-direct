@@ -15,7 +15,7 @@ type ErrorResponse = {
 }
 
 /**
- * Creates Bit checkout on click; the card embeds the URL published by the session.
+ * Creates hosted checkout on click; the viewer uses the URL published by the session.
  *
  * @param payment - Authoritative payment snapshot received through WebSocket.
  * @returns Checkout-creation state and actions; existing sales are reused.

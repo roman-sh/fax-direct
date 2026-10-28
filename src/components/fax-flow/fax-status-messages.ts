@@ -14,13 +14,11 @@ export type FaxUiLocale = "he-IL" | "en-US"
 
 /**
  * Keys for non-failure lines. `sending` splits in two because connecting and
- * page progress read as different sentences. `paymentPaid` covers the window
- * where payment is confirmed but the fax record does not exist yet; the
- * payment-pending message is rendered by `PaymentStep` before this view
- * mounts, so it has no key here.
+ * page progress read as different sentences. `submissionAccepted` covers the
+ * window between HTTP acknowledgment and the first fax snapshot.
  */
 export type FaxProgressMessageKey =
-  | "paymentPaid"
+  | "submissionAccepted"
   | "queued"
   | "sendingConnecting"
   | "sendingProgress"
@@ -41,7 +39,7 @@ type FaxMessageTemplates = {
 const TEMPLATES_BY_LOCALE: Record<FaxUiLocale, FaxMessageTemplates> = {
   "he-IL": {
     progress: {
-      paymentPaid: "התשלום התקבל. מתחילים את השליחה.",
+      submissionAccepted: "בקשת השליחה התקבלה.",
       // The subject stays "המסמך" for the whole run-up to dialling. Calling it
       // "הפקס" here, and saying it had been received, read as though it had
       // already reached the recipient — a line before we have dialled at all.
@@ -98,7 +96,7 @@ const TEMPLATES_BY_LOCALE: Record<FaxUiLocale, FaxMessageTemplates> = {
   },
   "en-US": {
     progress: {
-      paymentPaid: "Payment received. Starting the fax delivery.",
+      submissionAccepted: "The fax delivery request was accepted.",
       queued: "The document is queued for delivery.",
       sendingConnecting: "The document is being transmitted now.",
       sendingProgress: `{pagesSent, plural,
@@ -194,7 +192,7 @@ export function getFaxSnapshotFingerprint(
   fax: FaxSessionFax | null
 ): string {
   if (!fax) {
-    return "payment:paid"
+    return "fax:awaiting-first-update"
   }
 
   return `${fax.status}:${fax.pagesSent}:${fax.pagesSubmitted}:${fax.error ?? ""}`
@@ -222,7 +220,7 @@ export function formatFaxSnapshotMessage(
   const { progressStatusToMessageMap, semanticCodeToMessageMap } = formatters
 
   if (!fax) {
-    return String(progressStatusToMessageMap.paymentPaid.format())
+    return String(progressStatusToMessageMap.submissionAccepted.format())
   }
 
   switch (fax.status) {

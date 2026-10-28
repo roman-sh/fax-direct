@@ -23,7 +23,7 @@ export function useFaxRetry(fax: FaxSessionFax | null) {
     }
   }, [fax, state.status])
 
-  async function retry(): Promise<void> {
+  async function retry(): Promise<boolean> {
     faxAtStart.current = fax
     setState({ status: "starting" })
 
@@ -40,11 +40,13 @@ export function useFaxRetry(fax: FaxSessionFax | null) {
       // HTTP success acknowledges scheduling, not submission. Keep loading until
       // the DO publishes delivery progress or failure. Loading is local to this
       // mounted view and is not persisted across page refreshes.
+      return true
     } catch {
       setState({
         status: "error",
         message: "לא הצלחנו להתחיל שליחה חוזרת. נסו שוב.",
       })
+      return false
     }
   }
 
