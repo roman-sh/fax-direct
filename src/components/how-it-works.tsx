@@ -12,8 +12,9 @@ import type { FaxSessionQuote } from "@/shared/session/fax-session.types"
 export function HowItWorks({ price }: { price: FaxSessionQuote }) {
   return (
     <section
+      id="pricing"
       aria-labelledby="how-it-works-title"
-      className="mx-auto w-full max-w-6xl"
+      className="mx-auto w-full max-w-6xl scroll-mt-8"
     >
       <Alert
         role="note"
