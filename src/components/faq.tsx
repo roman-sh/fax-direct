@@ -2,8 +2,8 @@
 
 import { Accordion } from "@base-ui/react/accordion"
 import { ArrowUpLeft, Plus } from "lucide-react"
-import Image from "next/image"
 
+import { PaymentMethodBadges } from "@/components/payment-method-badges"
 import { formatFaxQuote } from "@/lib/format-fax-quote"
 import { ACCEPTED_DOCUMENT_FORMATS } from "@/shared/document/document-formats"
 import type { FaxSessionQuote } from "@/shared/session/fax-session.types"
@@ -13,13 +13,6 @@ type FaqProps = {
   maxPages: number
   maxFileBytes: number
 }
-
-// Original acceptance marks; keep each logo's proportions and clear space.
-const paymentMethods = [
-  { name: "bit", src: "/payment-methods/bit.svg", width: 28, height: 28 },
-  { name: "Apple Pay", src: "/payment-methods/apple-pay.svg", width: 44, height: 28 },
-  { name: "Google Pay", src: "/payment-methods/google-pay.svg", width: 69, height: 47 },
-]
 
 /** Answers stay in the rendered HTML while the accordion panels are closed. */
 export function Faq({ price, maxPages, maxFileBytes }: FaqProps) {
@@ -37,14 +30,10 @@ export function Faq({ price, maxPages, maxFileBytes }: FaqProps) {
             עלות שליחת פקס היא <bdi dir="ltr">{formatFaxQuote(price)}</bdi>,
             בתשלום חד־פעמי לאחר קבלת אישור מסירה.
           </p>
-          <p className="mt-2">ניתן לשלם בכרטיס אשראי או בארנקים דיגיטליים:</p>
-          <div className="my-2 flex flex-wrap items-center gap-2">
-            {paymentMethods.map(({ name, src, width, height }) => (
-              <span key={name} className="flex h-12 w-18 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-white">
-                <Image src={src} alt={name} width={width} height={height} />
-              </span>
-            ))}
-          </div>
+          <p className="my-2">
+            ניתן לשלם בכרטיס אשראי או בארנקים דיגיטליים:{" "}
+            <PaymentMethodBadges />
+          </p>
           <p>
             סליקה באמצעות{" "}
             <a
@@ -56,6 +45,10 @@ export function Faq({ price, maxPages, maxFileBytes }: FaqProps) {
               <bdi dir="ltr">PayMe</bdi>
             </a>
             .
+          </p>
+          <p className="mt-2">
+            שדות השם, הטלפון והדוא״ל בעמוד התשלום ממולאים מראש בפרטי אורח.
+            אין צורך להחליף אותם בפרטים האישיים שלכם.
           </p>
         </>
       ),

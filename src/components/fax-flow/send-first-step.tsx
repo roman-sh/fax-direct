@@ -5,6 +5,7 @@ import { ArrowRight, Send } from "lucide-react"
 
 import { CardHeading } from "@/components/fax-flow/flow-card"
 import { PaymentSummary } from "@/components/fax-flow/payment-summary"
+import { PaymentMethodBadges } from "@/components/payment-method-badges"
 import { Button } from "@/components/ui/button"
 import { CardContent } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -71,6 +72,7 @@ export function SendFirstStep({
                   הפקס יישלח כעת. לאחר מסירה מוצלחת יש להשלים את התשלום.
                   אם הפקס לא יימסר, לא יידרש תשלום.
                 </p>
+                <PaymentMethodBadges includeCreditCard />
               </div>
               <div className="flex items-start gap-2">
                 <Checkbox
