@@ -59,7 +59,7 @@ export function PaymentCheckout({
     >
       <ViewerDialogHeader
         title="תשלום מאובטח"
-        description={<>בתשלום ב־<bdi dir="ltr">bit</bdi> או בכרטיס אשראי אפשר להשאיר את פרטי האורח כפי שהם. אין צורך להחליף אותם בפרטים האישיים שלכם.</>}
+        description={<>בתשלום ב־<bdi dir="ltr">bit</bdi> או בכרטיס אשראי אפשר להשאיר את פרטי האורח כפי שהם</>}
         wrapDescription
         externalUrl={checkoutUrl ?? undefined}
         onOpenInNewTab={() => setIsOpen(false)}
