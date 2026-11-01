@@ -1,10 +1,10 @@
 "use client"
 
 import { useState } from "react"
-import { CreditCard } from "lucide-react"
 
 import { usePayment, type PaymentStartState } from "@/components/fax-flow/use-payment"
 import { PaymentStatusMessage } from "@/components/fax-flow/payment-status-message"
+import ButtonLiquid from "@/components/shadcn-space/button/button-liquid"
 import { Button } from "@/components/ui/button"
 import { ViewerDialog, ViewerDialogHeader } from "@/components/ui/viewer-dialog"
 import { formatFaxQuote } from "@/lib/format-fax-quote"
@@ -52,10 +52,9 @@ export function PaymentCheckout({
       open={isOpen}
       onOpenChange={handleOpenChange}
       trigger={
-        <Button type="button" size="lg" disabled={!quote} className="h-11 gap-2">
-          <CreditCard data-icon="inline-start" />
+        <ButtonLiquid disabled={!quote}>
           לתשלום <bdi dir="ltr">{formatFaxQuote(quote)}</bdi>
-        </Button>
+        </ButtonLiquid>
       }
     >
       <ViewerDialogHeader

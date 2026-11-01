@@ -16,6 +16,7 @@ import { RecipientStep } from "@/components/fax-flow/recipient-step"
 import { SendFirstStep } from "@/components/fax-flow/send-first-step"
 import type { PaymentStartState } from "@/components/fax-flow/use-payment"
 import { HowItWorks } from "@/components/how-it-works"
+import ButtonLiquid from "@/components/shadcn-space/button/button-liquid"
 import { Button } from "@/components/ui/button"
 import { formatFaxQuote } from "@/lib/format-fax-quote"
 import { FAX_STATUS } from "@/shared/session/fax-session-status"
@@ -82,11 +83,39 @@ const PREVIEW_MODAL_CHECKOUT_HTML = `<!doctype html>
  * layout gets wrong when the breakpoint drops the stack entirely.
  */
 export default function CardDeckPreview() {
+  const [paymentButtonClicks, setPaymentButtonClicks] = useState(0)
+
   return (
     <PreviewPage
       title="Card stack"
       intro="Payment messages and the paid delivery stamp come first, followed by the send-first confirmation, payment, and resend layouts. All send and payment actions here are local simulations."
     >
+      <section id="liquid-metal-payment" className="flex scroll-mt-6 flex-col gap-3">
+        <div className="flex flex-wrap items-baseline gap-3 border-b border-border pb-2">
+          <h2 className="font-mono text-sm font-semibold">Payment button — liquid metal</h2>
+          <p className="text-sm text-muted-foreground">
+            Hover or focus to speed up the border. Preview only — neither button opens checkout or creates a sale.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-6 rounded-2xl border border-border bg-card p-6">
+          <Button type="button" size="lg" className="h-11 gap-2" onClick={() => setPaymentButtonClicks((count) => count + 1)}>
+            <CreditCard aria-hidden="true" />
+            לתשלום <bdi dir="ltr">{formatFaxQuote(QUOTE)}</bdi>
+          </Button>
+          <ButtonLiquid onClick={() => setPaymentButtonClicks((count) => count + 1)}>
+            לתשלום <bdi dir="ltr">{formatFaxQuote(QUOTE)}</bdi>
+          </ButtonLiquid>
+          <ButtonLiquid disabled>
+            לתשלום <bdi dir="ltr">{formatFaxQuote(QUOTE)}</bdi>
+          </ButtonLiquid>
+        </div>
+        <p role="status" className="text-sm text-muted-foreground">
+          {paymentButtonClicks > 0
+            ? `Local preview clicks: ${paymentButtonClicks}. No payment request was made.`
+            : "Previous button, liquid-metal button, and disabled state. Click to test locally."}
+        </p>
+      </section>
+
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-baseline gap-3 border-b border-border pb-2">
           <h2 className="font-mono text-sm font-semibold">Payment messages</h2>
