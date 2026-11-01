@@ -35,12 +35,14 @@ export function ViewerDialog({
 export function ViewerDialogHeader({
   title,
   description,
+  wrapDescription = false,
   externalUrl,
   onOpenInNewTab,
   closeLabel,
 }: {
   title: string
   description: ReactNode
+  wrapDescription?: boolean
   externalUrl?: string
   onOpenInNewTab: () => void
   closeLabel: string
@@ -51,7 +53,10 @@ export function ViewerDialogHeader({
         <Dialog.Title className="truncate text-base font-semibold">
           {title}
         </Dialog.Title>
-        <Dialog.Description className="mt-1 truncate text-sm text-muted-foreground" data-clarity-mask="true">
+        <Dialog.Description
+          className={`mt-1 text-sm text-muted-foreground ${wrapDescription ? "leading-6 whitespace-normal" : "truncate"}`}
+          data-clarity-mask="true"
+        >
           {description}
         </Dialog.Description>
       </div>

@@ -59,7 +59,8 @@ export function PaymentCheckout({
     >
       <ViewerDialogHeader
         title="תשלום מאובטח"
-        description={<>תשלום עבור הפקס שנמסר · <bdi dir="ltr">{formatFaxQuote(quote)}</bdi></>}
+        description={<>בתשלום ב־<bdi dir="ltr">bit</bdi> או בכרטיס אשראי אפשר להשאיר את פרטי האורח כפי שהם. אין צורך להחליף אותם בפרטים האישיים שלכם.</>}
+        wrapDescription
         externalUrl={checkoutUrl ?? undefined}
         onOpenInNewTab={() => setIsOpen(false)}
         closeLabel="סגירת חלון התשלום"
