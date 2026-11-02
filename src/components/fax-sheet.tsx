@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import { CircleAlert } from "lucide-react"
 
 import { DocumentStep } from "@/components/fax-flow/document-step"
+import { DocumentSummary } from "@/components/fax-flow/document-summary"
 import { EntryCard, EntryGuide, EntryMotion } from "@/components/fax-flow/entry-motion"
 import { FaxDeliveryStatusStep } from "@/components/fax-flow/fax-delivery-status-step"
 import type { FaxUiLocale } from "@/components/fax-flow/fax-status-messages"
@@ -279,6 +280,12 @@ function HydratedFaxFlow({
       setIsEditingFailedFax(true)
     }
 
+    if (step === 2) {
+      // Clear only the local editor. The saved recipient and quote remain
+      // authoritative until a newly entered number is successfully accepted.
+      recipientSave.reset()
+      setRecipient("")
+    }
     if (step !== 3) reviewAllowed.current = false
     setActiveStep(step)
   }
@@ -436,7 +443,6 @@ function HydratedFaxFlow({
             recipientForm={readyDocument && !canReview ? (
               <RecipientForm
                 compact
-                autoConfirm
                 isActive={!isDeliveryLocked && activeStep === 2}
                 recipient={recipient}
                 save={recipientSave.state}
@@ -456,6 +462,10 @@ function HydratedFaxFlow({
           />
         ) : (
             <FaxDeliveryStatusStep
+              summaries={readyDocument && session.recipient ? {
+                document: <DocumentSummary document={readyDocument} readOnly />,
+                recipient: <RecipientSummary recipient={session.recipient} />,
+              } : undefined}
               fax={session.fax}
               fileSummary={readyDocument?.originalName ?? fileSummary}
               recipientSummary={

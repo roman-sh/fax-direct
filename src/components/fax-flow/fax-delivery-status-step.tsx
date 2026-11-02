@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { motion } from "motion/react"
 import {
   CheckCircle2,
   CircleAlert,
@@ -58,6 +59,8 @@ type FaxDeliveryStatusStepProps = {
   isPaid?: boolean
   /** Replaces the real email request in session-free dev previews. */
   onSendConfirmation?: (email: string) => Promise<void>
+  /** Read-only summaries share their motion identities with the entry panels. */
+  summaries?: { document: ReactNode; recipient: ReactNode }
 }
 
 type DeliveryTone = "active" | "delayed" | "success" | "failure"
@@ -69,7 +72,8 @@ type DeliveryPresentation = {
 }
 
 /**
- * Replaces the confirmation inside the third card after send acknowledgment.
+ * Replaces confirmation after send acknowledgment, keeping the attachment and
+ * recipient on the right while transmission expands into the remaining space.
  * Renders delivery progress exclusively from `session.fax` snapshots;
  * the activity feed below is presentation history and never drives state.
  */
@@ -89,6 +93,7 @@ export function FaxDeliveryStatusStep({
   paymentAction,
   isPaid = false,
   onSendConfirmation,
+  summaries,
 }: FaxDeliveryStatusStepProps) {
   const [isSendingConfirmation, setIsSendingConfirmation] = useState(false)
   const formatters = useMemo(
@@ -104,6 +109,10 @@ export function FaxDeliveryStatusStep({
   // A settled fax receives no further snapshots, so a sweep there would be a
   // heartbeat for something that has stopped rather than a sign of life.
   const isInFlight = !isDelivered && !isFailed
+  // Zero-page failures hide the progress row; partial transmissions retain it.
+  const pageProgress = !isFailed || (fax.pagesSent !== null && fax.pagesSent > 0)
+    ? <FaxPageProgress fax={fax} pageCount={pageCount} tone={presentation.tone} />
+    : null
 
   return (
     <>
@@ -160,65 +169,84 @@ export function FaxDeliveryStatusStep({
       />
       <CardContent
         className={cn(
-          "flex min-h-0 flex-1 flex-col p-7",
-          isDelivered && "py-3"
+          "flex min-h-0 flex-1 flex-col p-5 sm:p-7",
+          !summaries && isDelivered && "py-3"
         )}
       >
-        <div
+        <motion.div
+          layout
+          layoutId="fax-entry-panels"
+          dir="rtl"
+          data-entry-layout="delivery"
           className={cn(
-            "mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-5",
-            isDelivered && "gap-3"
+            "relative grid flex-1 gap-4",
+            summaries && "md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:grid-rows-[auto_1fr]"
           )}
         >
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3" role="status">
-              <div className="flex min-w-0 items-center gap-3">
-                <DeliveryStateIcon tone={presentation.tone} />
-                <h3
-                  className={cn(
-                    "text-lg font-semibold",
-                    TONE_TEXT_CLASS[presentation.tone]
-                  )}
-                >
-                  {presentation.title}
-                </h3>
+          {summaries ? <>
+            <motion.div layout layoutId="fax-document" data-delivery-document
+              className="relative min-w-0 self-start md:col-start-1 md:row-start-1">
+              <motion.div layout="position">{summaries.document}</motion.div>
+            </motion.div>
+            <motion.div layout layoutId="fax-recipient" data-delivery-recipient
+              className="relative min-w-0 self-start md:col-start-1 md:row-start-2">
+              <motion.div layout="position">{summaries.recipient}</motion.div>
+            </motion.div>
+          </> : null}
+          <motion.div
+            layout="position"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ opacity: { duration: 0.3, delay: 0.2 } }}
+            data-transmission-panel
+            className={cn(
+              "flex min-w-0 flex-col gap-5",
+              summaries && "rounded-xl bg-muted/25 p-4 sm:p-5 md:col-start-2 md:row-start-1 md:row-span-2"
+            )}
+          >
+            <div
+              className={cn(
+                "mx-auto flex w-full flex-1 flex-col justify-center gap-5",
+                !summaries && "max-w-xl",
+                isDelivered && "gap-3"
+              )}
+            >
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3" role="status">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <DeliveryStateIcon tone={presentation.tone} />
+                    <h3 className={cn("text-lg font-semibold", TONE_TEXT_CLASS[presentation.tone])}>
+                      {presentation.title}
+                    </h3>
+                  </div>
+                  {isDelivered && isPaid ? (
+                    <span className="ms-auto shrink-0 -rotate-6 cursor-default select-none rounded-md border-2 border-success/40 px-3 py-0.5 text-base font-semibold text-success/80">
+                      שולם
+                    </span>
+                  ) : null}
+                </div>
+                {isDelivered ? (
+                  <div className="flex flex-col items-start gap-2 ps-10">
+                    <DeliveryConfirmationPopover
+                      disabled={isStartingNewFax}
+                      onSendingChange={setIsSendingConfirmation}
+                      onSendConfirmation={onSendConfirmation}
+                    />
+                  </div>
+                ) : null}
               </div>
-              {isDelivered && isPaid ? (
-                <span className="ms-auto shrink-0 -rotate-6 cursor-default select-none rounded-md border-2 border-success/40 px-3 py-0.5 text-base font-semibold text-success/80">
-                  שולם
-                </span>
-              ) : null}
+
+              {summaries ? pageProgress : (
+                <DocumentDetails
+                  fileSummary={fileSummary}
+                  recipientSummary={recipientSummary}
+                  pageDetails={pageProgress}
+                />
+              )}
             </div>
-            {isDelivered ? (
-              <div className="flex flex-col items-start gap-2 ps-10">
-                <DeliveryConfirmationPopover
-                  disabled={isStartingNewFax}
-                  onSendingChange={setIsSendingConfirmation}
-                  onSendConfirmation={onSendConfirmation}
-                />
-              </div>
-            ) : null}
-          </div>
-
-          {/* A failure with zero or unknown sent pages hides the page row. Partial
-              transmission retains the count and bar so the user can see how
-              much was sent; shared presentation never changes this rule. */}
-          <DocumentDetails
-            fileSummary={fileSummary}
-            recipientSummary={recipientSummary}
-            pageDetails={
-              !isFailed || (fax.pagesSent !== null && fax.pagesSent > 0) ? (
-                <FaxPageProgress
-                  fax={fax}
-                  pageCount={pageCount}
-                  tone={presentation.tone}
-                />
-              ) : null
-            }
-          />
-        </div>
-
-        <FaxActivityLog entries={entries} />
+            <FaxActivityLog entries={entries} />
+          </motion.div>
+        </motion.div>
       </CardContent>
     </>
   )

@@ -10,11 +10,14 @@ export function DocumentSummary({
   previewPdfUrl,
   onReplace,
   disabled = false,
+  readOnly = false,
 }: {
   document: FaxSessionReadyDocument
   previewPdfUrl?: string
   onReplace?: () => void
   disabled?: boolean
+  /** Transmission summaries have no preview or replacement controls. */
+  readOnly?: boolean
 }) {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-border bg-muted/30 p-3">
@@ -34,7 +37,7 @@ export function DocumentSummary({
         </div>
       </div>
       <span className="sr-only">המסמך מוכן</span>
-      <div role="group" aria-label="פעולות מסמך" className="ms-auto flex max-w-full flex-wrap items-center gap-2">
+      {!readOnly ? <div role="group" aria-label="פעולות מסמך" className="ms-auto flex max-w-full flex-wrap items-center gap-2">
         <DocumentPreview
           asButton
           disabled={disabled}
@@ -51,7 +54,7 @@ export function DocumentSummary({
             <Pencil aria-hidden="true" className="size-3.5" />
           </SummaryAction>
         ) : null}
-      </div>
+      </div> : null}
     </div>
   )
 }

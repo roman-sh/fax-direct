@@ -1,12 +1,13 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { CreditCard, FileText, Phone, Send } from "lucide-react"
 
 import marketConfig from "../../../../config/market.il.json"
 
 import { PreviewCase, PreviewPage, useLocalStep } from "@/app/dev/_preview"
 import { DocumentStep } from "@/components/fax-flow/document-step"
+import { DocumentSummary } from "@/components/fax-flow/document-summary"
 import { EntryCard, EntryGuide, EntryMotion } from "@/components/fax-flow/entry-motion"
 import { FaxDeliveryStatusStep } from "@/components/fax-flow/fax-delivery-status-step"
 import { FlowCard, type FaxStep } from "@/components/fax-flow/flow-card"
@@ -307,6 +308,12 @@ function UploadPreview() {
   const [isConfirming, setIsConfirming] = useState(false)
   const [file, setFile] = useState<File | null>(null)
   const [recipient, setRecipient] = useState("")
+  const [isSending, setIsSending] = useState(false)
+  const [isAccepted, setIsAccepted] = useState(false)
+  const [fax, setFax] = useState<FaxSessionFax | null>(null)
+  const [payment, setPayment] = useState<FaxSessionPayment | null>(null)
+  const [paymentStart, setPaymentStart] = useState<PaymentStartState>({ status: "idle" })
+  useEffect(() => () => { attempt.current++ }, [])
   const document = file ? { ...DOCUMENT, originalName: file.name, sizeBytes: file.size } : DOCUMENT
   const busy = phase === "uploading" || phase === "processing"
   const numberValidation = validateIsraeliFaxNumber(recipient)
@@ -328,21 +335,90 @@ function UploadPreview() {
     setPhase("ready")
   }
 
+  function resetDelivery() {
+    setIsSending(false)
+    setIsAccepted(false)
+    setFax(null)
+    setPayment(null)
+    setPaymentStart({ status: "idle" })
+  }
+
+  async function simulateSend() {
+    if (isSending) return
+    const generation = ++attempt.current
+    setIsSending(true)
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    if (generation !== attempt.current) return
+    setIsSending(false)
+    setIsAccepted(true)
+    setFax(null)
+    const snapshots: FaxSessionFax[] = [
+      { status: FAX_STATUS.QUEUED, pagesSent: 0, pagesSubmitted: 2, error: null },
+      { status: FAX_STATUS.SENDING, pagesSent: 0, pagesSubmitted: 2, error: null },
+      { status: FAX_STATUS.SENDING, pagesSent: 1, pagesSubmitted: 2, error: null },
+      { status: FAX_STATUS.FINALIZING, pagesSent: 2, pagesSubmitted: 2, error: null },
+      { status: FAX_STATUS.DELIVERED, pagesSent: 2, pagesSubmitted: 2, error: null },
+    ]
+    for (const snapshot of snapshots) {
+      await new Promise((resolve) => setTimeout(resolve, 2000))
+      if (generation !== attempt.current) return
+      setFax(snapshot)
+    }
+  }
+
+  async function simulatePayment() {
+    const generation = attempt.current
+    setPaymentStart({ status: "starting" })
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    if (generation !== attempt.current) return
+    setPayment({ status: "pending", checkoutUrl: "about:blank" })
+    setPaymentStart({ status: "idle" })
+  }
+
+  function editDelivery(clearRecipient = false) {
+    attempt.current++
+    resetDelivery()
+    setIsConfirming(false)
+    if (clearRecipient) setRecipient("")
+  }
+
   return <EntryMotion>
     <div className="flex flex-wrap gap-2">
-      {(["empty", "uploading", "processing", "ready", "confirmation", "error"] as const).map((state) =>
+      {(["empty", "uploading", "processing", "ready", "confirmation", "error", "starting", "sending", "failed", "delivered", "paid"] as const).map((state) =>
         <Button key={state} type="button" size="sm" variant="outline" onClick={() => {
           attempt.current++
+          resetDelivery()
+          const delivery = ["starting", "sending", "failed", "delivered", "paid"].includes(state)
           setFile(state === "empty" ? null : new File(["Preview only"], DOCUMENT.originalName))
-          setPhase(state === "confirmation" ? "ready" : state)
-          setIsConfirming(state === "confirmation")
-          setRecipient(state === "confirmation" ? "03-1234567" : "")
+          setPhase(state === "confirmation" || delivery ? "ready" : state as typeof phase)
+          setIsConfirming(state === "confirmation" || delivery)
+          setRecipient(state === "confirmation" || delivery ? "03-1234567" : "")
+          if (delivery) {
+            setIsAccepted(true)
+            setFax(state === "starting" ? null : state === "failed"
+              ? { status: FAX_STATUS.FAILED, pagesSent: 0, pagesSubmitted: 2, error: "BUSY" }
+              : { status: state === "sending" ? FAX_STATUS.SENDING : FAX_STATUS.DELIVERED, pagesSent: state === "sending" ? 1 : 2, pagesSubmitted: 2, error: null })
+            if (state === "paid") setPayment({ status: "paid", checkoutUrl: null })
+          }
         }}>{state}</Button>
       )}
     </div>
-    <p className="text-sm text-muted-foreground">The sample always reports two pages. A valid phone confirms after 1.5 seconds without typing, or immediately with Enter. The saved phone stays visible during replacement. Send is inert.</p>
+    <p className="text-sm text-muted-foreground">The sample always reports two pages. A valid phone confirms after 1.5 seconds without typing, on leaving the field, or with Enter. Edit clears and focuses the input; there is no confirmation button. Send simulates acknowledgment, then delivery updates; summaries shrink to the right third and status fills the left. Fax, checkout and email actions are local simulations only.</p>
     <EntryCard layout className="min-h-[27rem] gap-0 py-0 shadow-xl shadow-foreground/5">
-        <DocumentStep
+        {isAccepted ? <FaxDeliveryStatusStep
+          key={attempt.current}
+          fax={fax} fileSummary={document.originalName} recipientSummary={recipient}
+          summaries={{ document: <DocumentSummary document={document} readOnly />, recipient: <RecipientSummary recipient={savedRecipient} /> }}
+          pageCount={document.pageCount} locale="he-IL" beat={0}
+          retryState={{ status: isSending ? "starting" : "idle" }} isStartingNewFax={false}
+          onRetry={() => void simulateSend()}
+          onEditNumber={() => editDelivery(true)} onEditDocument={() => editDelivery()}
+          onStartNewFax={() => { attempt.current++; resetDelivery(); setPhase("empty"); setFile(null); setRecipient(""); setIsConfirming(false) }}
+          onSendConfirmation={async () => { await new Promise((resolve) => setTimeout(resolve, 500)) }}
+          isPaid={payment?.status === "paid"}
+          paymentAction={payment?.status !== "paid" ? <PaymentCheckout payment={payment} quote={QUOTE}
+            paymentStart={paymentStart} onStartPayment={simulatePayment} previewCheckoutHtml={PREVIEW_MODAL_CHECKOUT_HTML} /> : undefined}
+        /> : <DocumentStep
           document={phase === "processing" ? { ...document, status: "processing" } : phase === "ready" ? document : null}
           file={phase === "empty" ? null : file}
           storedDocument={phase === "ready" ? document : null}
@@ -351,19 +427,20 @@ function UploadPreview() {
           maxFileBytes={marketConfig.fax.maxFileBytes} maxPages={marketConfig.fax.maxPages}
           previewPdfUrl={PREVIEW_PDF_URL}
           howItWorks={phase === "empty" ? <HowItWorks price={QUOTE} inline /> : undefined}
+          isLocked={isSending}
           recipientForm={phase === "ready" && !isConfirming ? (
-            <RecipientForm compact autoConfirm isActive recipient={recipient} save={{ status: "idle" }}
+            <RecipientForm compact isActive recipient={recipient} save={{ status: "idle" }}
               onRecipientChange={setRecipient} onContinue={() => setIsConfirming(true)} />
           ) : undefined}
           recipientSummary={isConfirming ? (
-            <RecipientSummary recipient={savedRecipient} disabled={phase !== "ready"} onEdit={() => setIsConfirming(false)} />
+            <RecipientSummary recipient={savedRecipient} disabled={isSending || phase !== "ready"} onEdit={() => { setRecipient(""); setIsConfirming(false) }} />
           ) : undefined}
           confirmation={phase === "ready" && isConfirming ? (
-            <SendConfirmation key={`${attempt.current}:${recipient}`} quote={QUOTE} isSending={false} sendError={null} onSend={() => {}} />
+            <SendConfirmation key={`${document.originalName}:${document.sizeBytes}:${recipient}`} quote={QUOTE} isSending={isSending} sendError={null} onSend={() => void simulateSend()} />
           ) : undefined}
           onSelectFile={(selected) => void simulateSelection(selected)}
           onContinue={() => { if (phase === "error") void simulateSelection(file) }}
-        />
+        />}
     </EntryCard>
     {phase !== "empty" ? (
       <EntryGuide data-guide-position="below">

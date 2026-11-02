@@ -130,6 +130,7 @@ export function DocumentStep({
             animates between them, including the stacked mobile layout. */}
         <motion.div
           layout
+          layoutId="fax-entry-panels"
           dir="rtl"
           data-entry-layout={isConfirming ? "confirmation" : isReady ? "recipient" : hasDocumentDetails ? "processing" : "intro"}
           className={cn(
@@ -187,7 +188,8 @@ export function DocumentStep({
           <AnimatePresence initial={false} mode="popLayout">
           {hasDocumentDetails ? <motion.div
             key="document"
-            layout="position"
+            layout
+            layoutId="fax-document"
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12, transition: { duration: 0.18 } }}
@@ -197,7 +199,7 @@ export function DocumentStep({
               isReady ? "md:col-start-1 md:row-start-1" : cn("md:col-start-2 md:row-start-1", isPhoneSummary && "md:row-span-2")
             )}
           >
-            <div aria-busy={isBusy} className={cn("flex min-w-0 flex-col justify-center gap-4", !isReady && "h-full rounded-xl bg-muted/25 p-4 sm:p-5")}>
+            <motion.div layout="position" aria-busy={isBusy} className={cn("flex min-w-0 flex-col justify-center gap-4", !isReady && "h-full rounded-xl bg-muted/25 p-4 sm:p-5")}>
               {hasDocumentDetails ? <>
                 {isBusy ? <LiquidWaveSpinner size="sm" hideText className="bg-transparent text-brand" /> : null}
                 {isReady && readyDocument ? (
@@ -220,7 +222,7 @@ export function DocumentStep({
                 </p>
                 {canRetry && !isBusy ? <Button type="button" variant="outline" onClick={onContinue} className="self-center">נסו שוב</Button> : null}
               </> : null}
-            </div>
+            </motion.div>
           </motion.div> : null}
           </AnimatePresence>
           <AnimatePresence initial={false} mode="popLayout">
@@ -228,6 +230,7 @@ export function DocumentStep({
             <motion.div
               key="recipient"
               layout
+              layoutId="fax-recipient"
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12, transition: { duration: 0.18 } }}
@@ -236,7 +239,7 @@ export function DocumentStep({
               data-recipient-summary={isPhoneSummary || undefined}
               className={cn(
                 "relative flex min-w-0",
-                isPhoneSummary ? "self-start md:col-start-1 md:row-start-2" : "p-4 sm:p-5 md:col-start-2 md:row-start-1 md:row-span-2"
+                isPhoneSummary ? "self-start md:col-start-1 md:row-start-2" : "py-4 sm:p-5 md:col-start-2 md:row-start-1 md:row-span-2"
               )}
             >
               <motion.div layout="position" className="flex w-full min-w-0">{phonePanel}</motion.div>

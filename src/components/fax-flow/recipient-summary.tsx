@@ -10,7 +10,7 @@ export function RecipientSummary({
   disabled = false,
 }: {
   recipient: FaxSessionRecipient
-  onEdit: () => void
+  onEdit?: () => void
   disabled?: boolean
 }) {
   const formatted = parsePhoneNumberFromString(recipient.e164)?.formatNational()
@@ -27,9 +27,9 @@ export function RecipientSummary({
           <bdi dir="ltr" data-clarity-mask="true" className="font-mono text-sm font-medium">{formatted}</bdi>
         </div>
       </div>
-      <SummaryAction disabled={disabled} onClick={onEdit} label="שינוי מספר הפקס" text="עריכה" className="ms-auto">
+      {onEdit ? <SummaryAction disabled={disabled} onClick={onEdit} label="שינוי מספר הפקס" text="עריכה" className="ms-auto">
         <Pencil aria-hidden="true" className="size-3.5" />
-      </SummaryAction>
+      </SummaryAction> : null}
     </div>
   )
 }

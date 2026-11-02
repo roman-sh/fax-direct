@@ -51,11 +51,9 @@ export function RecipientForm({
   onBack,
   onContinue,
   compact = false,
-  autoConfirm = false,
 }: Omit<RecipientStepProps, "documentSummary" | "onBack"> & {
   onBack?: () => void
   compact?: boolean
-  autoConfirm?: boolean
 }) {
   const inputId = useId()
   const helpId = useId()
@@ -69,33 +67,35 @@ export function RecipientForm({
   const error =
     save.status === "error" ? save.message : validationError
   const isSaving = save.status === "saving"
-  const autoConfirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const attemptedRecipient = useRef<string | null>(null)
-  const confirmRecipient = useRef(() => {})
+  const confirmationTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const confirmLatestRecipient = useRef(() => {})
 
-  // The timer reads the latest callback without restarting on unrelated session
-  // updates. Enter and the timer share the same one-attempt guard.
-  confirmRecipient.current = () => {
-    if (!validation.ok || isSaving || (autoConfirm && !isActive)) return
-    if (autoConfirm && attemptedRecipient.current === recipient) return
-    if (autoConfirmTimer.current !== null) clearTimeout(autoConfirmTimer.current)
-    autoConfirmTimer.current = null
+  // Timer, Enter and blur share one synchronous guard. The edit action clears
+  // the input first, so reopening it cannot immediately confirm the old number.
+  function confirmRecipient() {
+    if (!validation.ok || isSaving || !isActive) return
+    if (attemptedRecipient.current === recipient) return
+    if (confirmationTimer.current !== null) clearTimeout(confirmationTimer.current)
+    confirmationTimer.current = null
     attemptedRecipient.current = recipient
     onContinue()
   }
+  confirmLatestRecipient.current = confirmRecipient
 
   useEffect(() => {
-    if (!autoConfirm || !isActive || !validation.ok || isSaving || save.status === "error") return
+    if (!compact || !isActive || !validation.ok || isSaving || save.status === "error") return
+    if (attemptedRecipient.current === recipient) return
     const timer = setTimeout(() => {
-      autoConfirmTimer.current = null
-      confirmRecipient.current()
+      confirmationTimer.current = null
+      confirmLatestRecipient.current()
     }, 1500)
-    autoConfirmTimer.current = timer
+    confirmationTimer.current = timer
     return () => {
       clearTimeout(timer)
-      if (autoConfirmTimer.current === timer) autoConfirmTimer.current = null
+      if (confirmationTimer.current === timer) confirmationTimer.current = null
     }
-  }, [autoConfirm, isActive, recipient, validation.ok, isSaving, save.status])
+  }, [compact, isActive, recipient, validation.ok, isSaving, save.status])
 
   useEffect(() => {
     // Allow one explicit retry after a failed save, but not repeated Enter
@@ -116,15 +116,22 @@ export function RecipientForm({
       onSubmit={(event) => {
         event.preventDefault()
         setTouched(true)
-        confirmRecipient.current()
+        confirmRecipient()
       }}
     >
         <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-3">
           {compact ? <label htmlFor={inputId} className="text-base font-semibold">מספר הפקס של הנמען</label> : null}
           <div
+            data-recipient-control
+            onBlur={(event) => {
+              // Moving focus within the control isn't leaving the field.
+              if (!compact || event.currentTarget.contains(event.relatedTarget)) return
+              setTouched(true)
+              confirmRecipient()
+            }}
             className={cn(
               "flex h-14 items-center gap-3 rounded-xl border border-input bg-card px-4 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/40",
-              compact && "h-12",
+              compact && "h-12 gap-2 px-3",
               error &&
                 "border-destructive/60 focus-within:border-destructive focus-within:ring-destructive/20"
             )}
@@ -139,6 +146,7 @@ export function RecipientForm({
               name="recipient"
               type="tel"
               inputMode="tel"
+              enterKeyHint="done"
               autoComplete="tel"
               disabled={isSaving}
               dir="ltr"
@@ -148,13 +156,13 @@ export function RecipientForm({
               aria-invalid={error ? true : undefined}
               value={recipient}
               onChange={(event) => {
-                if (autoConfirmTimer.current !== null) clearTimeout(autoConfirmTimer.current)
-                autoConfirmTimer.current = null
+                if (confirmationTimer.current !== null) clearTimeout(confirmationTimer.current)
+                confirmationTimer.current = null
                 attemptedRecipient.current = null
                 onRecipientChange(event.currentTarget.value)
               }}
               onBlur={() => setTouched(true)}
-              className="fax-recipient-input h-full border-0 bg-transparent px-0 text-end font-mono text-lg tracking-wide placeholder:text-muted-foreground/40 focus-visible:border-0 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent dark:aria-invalid:ring-0"
+              className={cn("fax-recipient-input h-full min-w-0 flex-1 border-0 bg-transparent px-0 text-end font-mono text-lg tracking-wide placeholder:text-muted-foreground/40 focus-visible:border-0 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent dark:aria-invalid:ring-0", compact && "text-base sm:text-lg")}
             />
           </div>
           <p
@@ -165,14 +173,11 @@ export function RecipientForm({
               error && "text-destructive"
             )}
           >
-            {error ?? (isSaving ? "שומרים את מספר הפקס…" : autoConfirm && validation.ok ? "המספר תקין. לאישור מיידי לחצו Enter." : compact ? "מספר בישראל, כולל קידומת." : "אפשר להזין גם מספר ישראלי בפורמט בינלאומי.")}
+            {error ?? (isSaving ? "שומרים את מספר הפקס…" : compact && validation.ok ? "המספר תקין. לאישור מיידי לחצו Enter." : compact ? "מספר בישראל, כולל קידומת." : "אפשר להזין גם מספר ישראלי בפורמט בינלאומי.")}
           </p>
-          {autoConfirm && save.status === "error" ? (
-            <Button type="submit" variant="outline" disabled={!validation.ok || isSaving} className="w-fit">נסו שוב</Button>
-          ) : null}
         </div>
 
-        {!autoConfirm ? <div className={cn("flex items-center gap-3", onBack ? "justify-between" : "justify-end")}>
+        {!compact ? <div className={cn("flex items-center gap-3", onBack ? "justify-between" : "justify-end")}>
           {onBack ? <Button
             type="button"
             variant="ghost"
@@ -186,7 +191,7 @@ export function RecipientForm({
           <Button
             type="submit"
             size="lg"
-            disabled={!validation.ok || isSaving}
+            disabled={!validation.ok || isSaving || !isActive}
             aria-busy={isSaving}
             className="min-w-32"
           >
