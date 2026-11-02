@@ -3,15 +3,18 @@
 // runner. All requests are mocked; no browser, Worker, fax, or payment is used.
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
+import { createRequire } from "node:module"
 import path from "node:path"
 import test from "node:test"
 import { build } from "esbuild"
+import React from "react"
+import { renderToString } from "react-dom/server"
 
 const root = path.resolve(import.meta.dirname, "..")
 const entry = path.join(root, "src/components/fax-sheet.tsx")
-const names = ["CircleAlert", "FileText", "Phone", "Send", "ArrowLeft", "ArrowRight", "ExternalLink", "Upload", "CardHeading", "DocumentSummary", "formatFileSize", "FaxDeliveryStatusStep", "PaymentStep", "PaymentCheckout", "HowItWorks", "SendFirstStep", "Button", "Card", "CardContent", "Input", "Spinner"]
+const names = ["CircleAlert", "CreditCard", "Eye", "FileText", "Phone", "Pencil", "Send", "ArrowLeft", "ArrowRight", "ExternalLink", "Upload", "CardHeading", "ViewerDialog", "ViewerDialogHeader", "FaxDeliveryStatusStep", "PaymentCheckout", "HowItWorks", "PaymentMethodBadges", "Checkbox", "Label", "Button", "Card", "CardContent", "Input", "Spinner"]
 const result = await build({
-  stdin: { contents: `${await readFile(entry, "utf8")}\nexport { HydratedFaxFlow, DocumentStep, RecipientForm, EntryMotion, EntryGuide }`, resolveDir: path.dirname(entry), loader: "tsx" },
+  stdin: { contents: `${await readFile(entry, "utf8")}\nexport { HydratedFaxFlow, DocumentStep, RecipientForm, RecipientSummary, SendConfirmation, EntryMotion, EntryGuide }; export { DocumentSummary } from "@/components/fax-flow/document-summary"; export { DocumentPreview } from "@/components/fax-flow/document-preview"; export { SummaryAction } from "@/components/fax-flow/summary-action";`, resolveDir: path.dirname(entry), loader: "tsx" },
   bundle: true, write: false, format: "esm", platform: "node", jsx: "automatic",
   plugins: [{ name: "isolate-coordinator", setup(builder) {
     builder.onResolve({ filter: /^react\/jsx-runtime$/ }, () => ({ path: "jsx", namespace: "jsx" }))
@@ -21,25 +24,30 @@ const result = await build({
     builder.onResolve({ filter: /^motion\/react$/ }, () => ({ path: "motion", namespace: "motion" }))
     builder.onLoad({ filter: /.*/, namespace: "motion" }, () => ({ contents: `
       const component=(name)=>Object.assign(()=>null,{displayName:name});
-      export const motion={div:component("div"),label:component("label"),p:component("p"),create:(value)=>component(value.displayName || value.name)};
+      export const motion={div:component("div"),label:component("label"),span:component("span"),p:component("p"),create:(value)=>component(value.displayName || value.name)};
       export const AnimatePresence=component("AnimatePresence");
       export const LayoutGroup=component("LayoutGroup");
       export const MotionConfig=component("MotionConfig");
+      export const useIsPresent=()=>globalThis.uploadTestPresent !== false;
+    ` }))
+    builder.onResolve({ filter: /^@base-ui\/react\/tooltip$/ }, () => ({ path: "tooltip", namespace: "tooltip" }))
+    builder.onLoad({ filter: /.*/, namespace: "tooltip" }, () => ({ contents: `
+      const component=(name)=>Object.assign(()=>null,{displayName:name});
+      export const Tooltip={Root:component("TooltipRoot"),Trigger:component("TooltipTrigger"),Portal:component("TooltipPortal"),Positioner:component("TooltipPositioner"),Popup:component("TooltipPopup")};
     ` }))
     builder.onResolve({ filter: /^react$/ }, () => ({ path: "react", namespace: "hooks" }))
     builder.onLoad({ filter: /.*/, namespace: "hooks" }, () => ({ contents: `export const useState=(...a)=>globalThis.uploadTestHooks.state(...a); export const useRef=(...a)=>globalThis.uploadTestHooks.ref(...a); export const useEffect=(...a)=>globalThis.uploadTestHooks.effect(...a); export const useId=()=>globalThis.uploadTestHooks.id();` }))
     builder.onResolve({ filter: /^lucide-react$|^@\/components\// }, (args) => {
-      if (/\/(use-document-selection|use-document-upload|document-step|recipient-step|use-recipient-save|entry-motion)$/.test(args.path)) return
+      if (/\/(use-document-selection|use-document-upload|document-step|document-summary|document-preview|recipient-step|recipient-summary|summary-action|send-confirmation|use-recipient-save|use-fax-send|use-fax-retry|entry-motion)$/.test(args.path)) return
       return { path: args.path, namespace: "stubs" }
     })
     builder.onLoad({ filter: /.*/, namespace: "stubs" }, () => ({ contents: [
       ...names.map((name) => `export const ${name} = Object.assign(()=>null,{displayName:"${name}"});`),
       `export const useFaxSession=()=>({});`,
-      ...["useFaxSend", "useFaxRetry"].map((name) => `export const ${name}=()=>({state:{status:"idle"},reset(){}});`),
     ].join("\n") } ))
   } }],
 })
-const { HydratedFaxFlow, DocumentStep, RecipientForm, EntryMotion, EntryGuide } = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text + "\n//# sourceURL=upload-test-bundle.js").toString("base64")}`)
+const { HydratedFaxFlow, DocumentStep, DocumentSummary, DocumentPreview, RecipientForm, RecipientSummary, SummaryAction, SendConfirmation, EntryMotion, EntryGuide } = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text + "\n//# sourceURL=upload-test-bundle.js").toString("base64")}`)
 
 function mount(component, initialProps) {
   const slots = []
@@ -57,9 +65,11 @@ function mount(component, initialProps) {
     id() { return `test-${cursor++}` },
     effect(callback, dependencies) {
       const index = cursor++
-      if (!slots[index] || dependencies.some((value, key) => !Object.is(value, slots[index][key]))) {
-        slots[index] = dependencies
-        effects.push(callback)
+      if (!slots[index] || dependencies.some((value, key) => !Object.is(value, slots[index].dependencies[key]))) {
+        slots[index]?.cleanup?.()
+        const slot = { dependencies, cleanup: undefined }
+        slots[index] = slot
+        effects.push(() => { slot.cleanup = callback() })
       }
     },
   }
@@ -87,7 +97,7 @@ function mount(component, initialProps) {
     return findWhere((node) => node.type === name || node.type?.displayName === name || node.type?.name === name)
   }
   flush()
-  return { find, findWhere, flush, update(next) { props = { ...props, ...next }; dirty = true; flush() } }
+  return { find, findWhere, flush, update(next) { props = { ...props, ...next }; dirty = true; flush() }, unmount() { slots.forEach((slot) => slot?.cleanup?.()) } }
 }
 
 const metadata = { objectKey: "test", originalName: "sample.pdf", sizeBytes: 123 }
@@ -96,6 +106,31 @@ const processing = { ...metadata, status: "processing" }
 const session = (document = null) => ({ document, recipient: null, quote: null, fax: null, payment: null })
 const sample = () => new File(["sample"], "sample.pdf", { type: "application/pdf" })
 const tick = () => new Promise((resolve) => setImmediate(resolve))
+async function withClock(run) {
+  const originalSet = globalThis.setTimeout, originalClear = globalThis.clearTimeout
+  const timers = new Map()
+  let time = 0, sequence = 0
+  globalThis.setTimeout = (callback, delay) => {
+    const id = ++sequence
+    timers.set(id, { at: time + delay, callback })
+    return id
+  }
+  globalThis.clearTimeout = (id) => timers.delete(id)
+  try {
+    await run({
+      advance(milliseconds) {
+        time += milliseconds
+        for (const [id, timer] of [...timers]) {
+          if (timer.at <= time && timers.delete(id)) timer.callback()
+        }
+      },
+      pending: () => timers.size,
+    })
+  } finally {
+    globalThis.setTimeout = originalSet
+    globalThis.clearTimeout = originalClear
+  }
+}
 function flow(document = null, initialSession = {}) {
   let accepted = 0
   const props = { session: { ...session(document), ...initialSession }, price: { amount: "25.00", currency: "ILS" }, locale: "he-IL", maxFileBytes: 1024, maxPages: 15, beat: 0, isStartingNewFax: false, onStartNewFax() {} }
@@ -104,7 +139,14 @@ function flow(document = null, initialSession = {}) {
     onSessionChange(next) { runner.update({ session: next }) },
     onDocumentUploaded(next) { accepted++; runner.update({ session: next }) },
   })
-  return { ...runner, document: () => runner.find("DocumentStep")?.props, recipient: () => runner.find("DocumentStep")?.props.recipientForm?.props, step: () => runner.find("section").props["data-fax-step"], accepted: () => accepted }
+  const documentProps = () => runner.find("DocumentStep")?.props
+  return {
+    ...runner, document: documentProps,
+    recipient: () => documentProps()?.recipientForm?.props,
+    summary: () => documentProps()?.recipientSummary?.props,
+    confirmation: () => documentProps()?.confirmation?.props,
+    step: () => runner.find("section").props["data-fax-step"], accepted: () => accepted,
+  }
 }
 
 test("selection uploads once; preparation waits; ready reveals phone in the same card", async () => {
@@ -233,7 +275,7 @@ test("initial guide is on the right, upload on the left; ready swaps details rig
   assert.equal(detailsPanel(view.flush()), null)
   assert.ok(view.findWhere((node) => node.props?.["data-guide-position"] === "inside"))
   assert.match(view.find("label").props.className, /md:col-start-2/)
-  assert.equal(view.find("label").props.layout, "position")
+  assert.equal(view.find("label").props.layout, true)
   assert.equal(view.find("label").key, "upload")
   assert.equal(view.find("input").props["aria-describedby"], undefined)
   assert.equal(JSON.stringify(view.flush()).includes("פרטי המסמך יופיעו כאן"), false)
@@ -271,7 +313,7 @@ test("the guide has a shared layout identity inside and below the card", () => {
 test("panels retain presence during exits and enter with Motion, not CSS layout transforms", () => {
   const view = mount(DocumentStep, { document: ready, storedDocument: null, file: sample(), selection: { status: "valid" }, upload: { status: "idle" }, maxFileBytes: 1024, maxPages: 15, recipientForm: "Phone", onSelectFile() {}, onContinue() {} })
   const recipient = view.findWhere((node) => node.props?.["data-recipient-panel"])
-  assert.equal(recipient.props.layout, "position")
+  assert.equal(recipient.props.layout, true)
   assert.deepEqual(recipient.props.initial, { opacity: 0, y: 20 })
   assert.deepEqual(recipient.props.animate, { opacity: 1, y: 0 })
   assert.ok(recipient.props.exit)
@@ -292,7 +334,7 @@ test("guide moves below after selection and stays there through errors and resto
   assert.ok(restored.findWhere((node) => node.props?.["data-guide-position"] === "below"))
 })
 
-test("phone stays editable until Continue; save opens confirmation, never sends a fax", async () => {
+test("phone save acknowledgment opens confirmation, never sends a fax", async () => {
   let calls = 0
   globalThis.fetch = async (url, options) => {
     calls++
@@ -308,8 +350,11 @@ test("phone stays editable until Continue; save opens confirmation, never sends 
   await tick()
   assert.equal(calls, 1)
   assert.equal(view.step(), 3)
-  assert.ok(view.find("SendFirstStep"))
-  view.find("SendFirstStep").props.onBack()
+  assert.ok(view.confirmation())
+  assert.ok(view.summary())
+  assert.ok(view.find("DocumentStep"), "entry stays mounted during confirmation")
+  assert.equal(view.recipient(), undefined)
+  view.summary().onEdit()
   assert.ok(view.recipient(), "Back returns to the combined document and phone card")
   assert.equal(view.document().document.pageCount, 2)
 })
@@ -363,7 +408,7 @@ test("an unchanged normalized number reuses a failed fax without clearing it", (
   view.recipient().onRecipientChange("+97231234567")
   view.recipient().onContinue()
   assert.equal(view.step(), 3)
-  assert.ok(view.find("SendFirstStep"))
+  assert.ok(view.confirmation())
 })
 
 test("compact phone input accepts Enter only when valid; blur never advances", () => {
@@ -382,4 +427,534 @@ test("compact phone input accepts Enter only when valid; blur never advances", (
   view.find("form").props.onSubmit(event)
   assert.equal(continued, 1)
   assert.equal(view.find("Input").props.disabled, true)
+})
+
+test("valid phone auto-confirms at 1500ms, with no Next button or timer reset on unrelated renders", async () => {
+  await withClock((clock) => {
+    let confirmed = 0
+    const view = mount(RecipientForm, { autoConfirm: true, compact: true, isActive: true, recipient: "03-1234567", save: { status: "idle" }, onRecipientChange() {}, onContinue() { assert.fail("timer must use latest callback") } })
+    assert.equal(view.find("Button"), null)
+    clock.advance(1000)
+    view.update({ onContinue() { confirmed++ } })
+    clock.advance(499)
+    assert.equal(confirmed, 0)
+    clock.advance(1)
+    assert.equal(confirmed, 1)
+    clock.advance(5000)
+    assert.equal(confirmed, 1)
+    view.unmount()
+  })
+})
+
+test("typing restarts the idle delay; invalid, inactive and unmounted fields cannot auto-confirm", async () => {
+  await withClock((clock) => {
+    let confirmed = 0
+    const view = mount(RecipientForm, { autoConfirm: true, compact: true, isActive: true, recipient: "03-1234567", save: { status: "idle" }, onRecipientChange() {}, onContinue() { confirmed++ } })
+    clock.advance(1400)
+    view.find("Input").props.onChange({ currentTarget: { value: "04-1234567" } })
+    view.update({ recipient: "04-1234567" })
+    clock.advance(100)
+    assert.equal(confirmed, 0)
+    clock.advance(1399)
+    assert.equal(confirmed, 0)
+    clock.advance(1)
+    assert.equal(confirmed, 1)
+    view.find("Input").props.onChange({ currentTarget: { value: "03-123" } })
+    view.update({ recipient: "03-123" })
+    clock.advance(5000)
+    assert.equal(confirmed, 1)
+    view.update({ recipient: "03-1234567", isActive: false })
+    assert.equal(clock.pending(), 0)
+    view.update({ isActive: true })
+    assert.equal(clock.pending(), 1)
+    view.unmount()
+    assert.equal(clock.pending(), 0)
+    clock.advance(5000)
+    assert.equal(confirmed, 1)
+  })
+})
+
+test("Enter confirms immediately once and cancels the timer; invalid Enter never advances", async () => {
+  await withClock((clock) => {
+    let confirmed = 0
+    const view = mount(RecipientForm, { autoConfirm: true, compact: true, isActive: true, recipient: "03-1234567", save: { status: "idle" }, onRecipientChange() {}, onContinue() { confirmed++ } })
+    clock.advance(500)
+    view.find("form").props.onSubmit({ preventDefault() {} })
+    view.find("form").props.onSubmit({ preventDefault() {} })
+    assert.equal(confirmed, 1)
+    assert.equal(clock.pending(), 0)
+    clock.advance(1500)
+    assert.equal(confirmed, 1)
+    view.find("Input").props.onChange({ currentTarget: { value: "03" } })
+    view.update({ recipient: "03" })
+    view.find("form").props.onSubmit({ preventDefault() {} })
+    assert.equal(confirmed, 1)
+    view.unmount()
+  })
+})
+
+test("automatic save errors stay editable and retry explicitly without an automatic retry loop", async () => {
+  await withClock((clock) => {
+    let confirmed = 0
+    const view = mount(RecipientForm, { autoConfirm: true, compact: true, isActive: true, recipient: "03-1234567", save: { status: "idle" }, onRecipientChange() {}, onContinue() { confirmed++ } })
+    clock.advance(1500)
+    assert.equal(confirmed, 1)
+    view.update({ save: { status: "saving" } })
+    assert.equal(view.find("Input").props.disabled, true)
+    view.find("form").props.onSubmit({ preventDefault() {} })
+    assert.equal(confirmed, 1)
+    view.update({ save: { status: "error", message: "Try again" } })
+    assert.equal(view.find("Input").props.disabled, false)
+    assert.equal(view.find("Button").props.children, "נסו שוב")
+    clock.advance(10000)
+    assert.equal(confirmed, 1)
+    view.find("form").props.onSubmit({ preventDefault() {} })
+    view.find("form").props.onSubmit({ preventDefault() {} })
+    assert.equal(confirmed, 2)
+    view.unmount()
+  })
+})
+
+test("timed confirmation waits for server acknowledgment before moving the phone and never sends", async () => {
+  await withClock(async (clock) => {
+    let calls = 0, respond
+    globalThis.fetch = async (url) => {
+      calls++
+      assert.equal(url, "/api/session/recipient")
+      return await new Promise((resolve) => { respond = resolve })
+    }
+    const view = flow(ready)
+    view.recipient().onRecipientChange("03-1234567")
+    assert.equal(view.recipient().autoConfirm, true)
+    const field = mount(RecipientForm, view.recipient())
+    clock.advance(1499)
+    assert.equal(calls, 0)
+    clock.advance(1)
+    assert.equal(calls, 1)
+    assert.equal(view.summary(), undefined)
+    assert.equal(view.confirmation(), undefined)
+    field.update(view.recipient())
+    field.find("form").props.onSubmit({ preventDefault() {} })
+    assert.equal(calls, 1)
+    respond({ ok: true, json: async () => ({ ...session(ready), recipient: { displayValue: "03-1234567", e164: "+97231234567" }, quote: { amount: "25.00", currency: "ILS" } }) })
+    await tick()
+    assert.ok(view.summary())
+    assert.ok(view.confirmation())
+    assert.equal(view.recipient(), undefined)
+    assert.equal(calls, 1)
+    field.unmount()
+  })
+})
+
+test("replacing the file cancels pending phone confirmation and rejects stale confirmation callbacks", async () => {
+  await withClock(async (clock) => {
+    let calls = 0
+    globalThis.fetch = async (url) => {
+      calls++
+      assert.equal(url, "/api/session/document")
+      return { ok: true, json: async () => session(processing) }
+    }
+    const view = flow(ready)
+    view.recipient().onRecipientChange("03-1234567")
+    const field = mount(RecipientForm, view.recipient())
+    const staleConfirm = view.recipient().onContinue
+    clock.advance(1000)
+    view.document().onSelectFile(sample())
+    field.unmount()
+    staleConfirm()
+    await tick()
+    clock.advance(5000)
+    assert.equal(calls, 1)
+    assert.equal(view.summary(), undefined)
+  })
+})
+
+const savedRecipient = { displayValue: "03-1234567", e164: "+97231234567" }
+const quote = { amount: "25.00", currency: "ILS" }
+
+test("phone summary moves below the file without remounting its Motion panel", () => {
+  const view = mount(DocumentStep, { document: ready, storedDocument: null, file: null, selection: { status: "empty" }, upload: { status: "idle" }, maxFileBytes: 1024, maxPages: 15, recipientForm: "Phone input", onSelectFile() {}, onContinue() {} })
+  const editable = view.findWhere((node) => node.props?.["data-recipient-panel"])
+  assert.equal(editable.key, "recipient")
+  assert.match(editable.props.className, /md:col-start-2/)
+  assert.equal(view.findWhere((node) => node.props?.["data-upload-size"]), null)
+  view.update({ recipientSummary: "Saved phone", confirmation: "Checkbox and Send" })
+  const saved = view.findWhere((node) => node.props?.["data-recipient-panel"])
+  assert.equal(saved.key, editable.key)
+  assert.equal(saved.props.layout, true)
+  assert.match(saved.props.className, /md:col-start-1/)
+  assert.match(saved.props.className, /md:row-start-2/)
+  assert.match(view.findWhere((node) => node.props?.["data-document-details"]).props.className, /md:row-start-1/)
+  assert.match(view.findWhere((node) => node.props?.["data-confirmation-panel"]).props.className, /md:col-start-2/)
+  assert.equal(view.findWhere((node) => node.props?.["data-entry-layout"]).props["data-entry-layout"], "confirmation")
+})
+
+test("saved phone uses national formatting and provides an edit action", () => {
+  let edits = 0
+  const view = mount(RecipientSummary, { recipient: savedRecipient, onEdit() { edits++ } })
+  assert.equal(view.find("bdi").props.children, "03-123-4567")
+  assert.equal(view.find("SummaryAction").props.label, "שינוי מספר הפקס")
+  assert.equal(view.find("SummaryAction").props.text, "עריכה")
+  view.find("SummaryAction").props.onClick()
+  assert.equal(edits, 1)
+})
+
+test("document actions expose labelled preview and replacement buttons, not a delete action", () => {
+  let replacements = 0
+  const view = mount(DocumentSummary, { document: ready, onReplace() { replacements++ } })
+  const preview = view.find("DocumentPreview")
+  assert.equal(preview.props.asButton, true)
+  assert.equal(preview.props.documentName, ready.originalName)
+  const replace = view.find("SummaryAction")
+  assert.equal(replace.props.label, "החלפת מסמך")
+  assert.equal(replace.props.text, "החלפה")
+  assert.equal(replace.props.title, undefined)
+  replace.props.onClick()
+  assert.equal(replacements, 1)
+  assert.ok(view.find("Pencil"))
+  view.update({ disabled: true })
+  assert.equal(view.find("SummaryAction").props.disabled, true)
+  assert.equal(view.find("DocumentPreview").props.disabled, true)
+
+  globalThis.fetch = () => { assert.fail("mounting the preview must not fetch a PDF") }
+  const eye = mount(DocumentPreview, { ...preview.props })
+  const trigger = eye.find("ViewerDialog").props.trigger
+  assert.equal(trigger.type, SummaryAction)
+  assert.equal(trigger.props.label, "תצוגה מקדימה")
+  assert.equal(trigger.props.title, undefined)
+  assert.equal(trigger.props.children.props.className, "size-3.5")
+  assert.equal(trigger.props.children.type.displayName, "Eye")
+  assert.equal(eye.find("ViewerDialog").props.open, false)
+  eye.find("ViewerDialog").props.onOpenChange(true)
+  assert.equal(eye.find("ViewerDialog").props.open, true)
+})
+
+test("summary actions have compact outline buttons, visible text, immediate tooltips and forwarded dialog props", () => {
+  let clicked = 0
+  const ref = { current: null }
+  const onClick = () => { clicked++ }
+  const view = mount(SummaryAction, { label: "תצוגה מקדימה", onClick, ref, "aria-haspopup": "dialog", children: "Eye" })
+  const trigger = view.find("TooltipTrigger")
+  assert.equal(trigger.props.delay, 0)
+  assert.equal(trigger.props.closeDelay, 0)
+  const button = trigger.props.render
+  assert.equal(button.props.title, undefined)
+  assert.equal(button.props["aria-label"], "תצוגה מקדימה")
+  assert.equal(button.props["aria-haspopup"], "dialog")
+  assert.equal(button.props.ref, ref)
+  assert.equal(button.props.variant, "outline")
+  assert.equal(button.props.size, "sm")
+  assert.match(button.props.className, /h-8/)
+  assert.match(button.props.className, /rounded-md/)
+  assert.doesNotMatch(button.props.className, /self-stretch|min-h-16|w-12|rounded-none/)
+  assert.equal(button.props.children[0], "Eye")
+  assert.equal(button.props.children[1].props.children, "תצוגה מקדימה")
+  button.props.onClick()
+  assert.equal(clicked, 1)
+  assert.equal(view.find("TooltipPopup").props.children, "תצוגה מקדימה")
+  assert.doesNotMatch(view.find("TooltipPopup").props.className, /duration-|delay-/)
+  view.update({ disabled: true })
+  assert.equal(view.find("TooltipRoot").props.disabled, true)
+  assert.equal(view.find("TooltipTrigger").props.render.props.disabled, true)
+  view.update({ label: "שינוי מספר הפקס", text: "עריכה" })
+  assert.equal(view.find("TooltipTrigger").props.render.props.children[1].props.children, "עריכה")
+  assert.equal(view.find("TooltipTrigger").props.render.props["aria-label"], "שינוי מספר הפקס")
+})
+
+test("English filenames stay right aligned and phone form has no extra panel border", () => {
+  const summary = mount(DocumentSummary, { document: ready })
+  const filename = summary.findWhere((node) => node.props?.title === ready.originalName)
+  assert.equal(filename.props.dir, "auto")
+  assert.match(filename.props.className, /text-right/)
+  const view = mount(DocumentStep, { document: ready, storedDocument: null, file: null, selection: { status: "empty" }, upload: { status: "idle" }, maxFileBytes: 1024, maxPages: 15, recipientForm: "Phone input", onSelectFile() {}, onContinue() {} })
+  const panel = view.findWhere((node) => node.props?.["data-recipient-panel"])
+  assert.doesNotMatch(panel.props.className, /\bborder\b/)
+  const form = mount(RecipientForm, { compact: true, isActive: false, recipient: "", save: { status: "idle" }, onRecipientChange() {}, onContinue() {} })
+  assert.ok(form.findWhere((node) => node.props?.className?.includes("focus-within:border-ring")), "actual input keeps its focus styling")
+})
+
+test("wallet SVGs contain only transparent wordmarks, without their surrounding frames", async () => {
+  const apple = await readFile(path.join(root, "public/payment-methods/apple-pay.svg"), "utf8")
+  const google = await readFile(path.join(root, "public/payment-methods/google-pay.svg"), "utf8")
+  const bit = await readFile(path.join(root, "public/payment-methods/bit.svg"), "utf8")
+  assert.doesNotMatch(apple, /XMLID_[34]_/)
+  assert.doesNotMatch(google, /id="(?:Outline|Base_1_)"/)
+  assert.doesNotMatch(bit, /<rect/)
+  assert.match(bit, /fill:#00353b/)
+  assert.match(google, /id="G_Pay_Lockup_1_"/)
+  assert.match(apple, /viewBox="17 27 128 56"/)
+})
+
+test("phone autofill stays on the card surface, bit has the adjusted size and card artwork is coloured", async () => {
+  const css = await readFile(path.join(root, "src/app/globals.css"), "utf8")
+  assert.match(css, /\.fax-recipient-input:is\(:autofill, :-webkit-autofill\)/)
+  assert.match(css, /box-shadow: 0 0 0 100vmax var\(--card\) inset/)
+  const badges = await readFile(path.join(root, "src/components/payment-method-badges.tsx"), "utf8")
+  assert.match(badges, /name: "bit"[^\n]+width: 34, height: 19/)
+  assert.match(badges, /fill="#E4C580"/)
+  assert.doesNotMatch(badges, /import \{ CreditCard \}/)
+  const document = mount(DocumentSummary, { document: ready })
+  assert.match(document.find("div").props.className, /\bp-3\b/)
+  assert.match(document.find("div").props.className, /flex-wrap/)
+  const actions = document.findWhere((node) => node.props?.["aria-label"] === "פעולות מסמך")
+  assert.match(actions.props.className, /flex-wrap/)
+  assert.doesNotMatch(actions.props.className, /divide-|border-s|self-stretch/)
+  const phone = mount(RecipientSummary, { recipient: savedRecipient, onEdit() {} })
+  assert.match(phone.find("div").props.className, /flex-wrap/)
+  assert.doesNotMatch(phone.find("SummaryAction").props.className, /border-s/)
+})
+
+test("payment acknowledgment uses the ready-made checkbox with a flat outline and dark tick on white", () => {
+  const view = mount(SendConfirmation, { quote, isSending: false, sendError: null, onSend() {} })
+  const checkbox = view.find("Checkbox")
+  assert.match(checkbox.props.className, /size-5/)
+  assert.match(checkbox.props.className, /border-foreground/)
+  assert.match(checkbox.props.className, /data-checked:bg-card/)
+  assert.match(checkbox.props.className, /data-checked:text-foreground/)
+  assert.doesNotMatch(checkbox.props.className, /shadow-|border-2|stroke-/)
+  assert.equal(checkbox.props.checked, false)
+  checkbox.props.onCheckedChange(true)
+  assert.equal(view.find("Checkbox").props.checked, true)
+  assert.equal(view.find("Button").props.disabled, false)
+  assert.equal(view.find("Label").props.htmlFor, checkbox.props.id)
+})
+
+test("replacement upload prompt uses the requested imperative wording", () => {
+  const view = mount(DocumentStep, { document: processing, storedDocument: null, file: sample(), selection: { status: "valid" }, upload: { status: "idle" }, maxFileBytes: 1024, maxPages: 15, onSelectFile() {}, onContinue() {} })
+  const label = view.findWhere((node) => node.props?.["data-file-trigger"])
+  assert.match(JSON.stringify(label), /בחרו מסמך אחר/)
+  assert.doesNotMatch(JSON.stringify(label), /בחירת מסמך אחר/)
+})
+
+test("real rendered phone input suppresses its invalid ring; real checkbox keeps the outlined appearance", async () => {
+  // Exercise the actual shared Input/Checkbox classes and Base UI components,
+  // not the UI stubs used by the coordinator tests above. No browser is used.
+  const bundled = await build({
+    stdin: { contents: 'export { RecipientForm } from "@/components/fax-flow/recipient-step"; export { Checkbox } from "@/components/ui/checkbox";', resolveDir: root, loader: "tsx" },
+    bundle: true, write: false, packages: "external", platform: "node", format: "cjs", jsx: "automatic",
+  })
+  const module = { exports: {} }
+  new Function("require", "module", "exports", bundled.outputFiles[0].text)(createRequire(path.join(root, "package.json")), module, module.exports)
+  const phone = renderToString(React.createElement(module.exports.RecipientForm, {
+    autoConfirm: true, compact: true, isActive: false, recipient: "", save: { status: "error", message: "יש להזין מספר פקס." }, onRecipientChange() {}, onContinue() {},
+  }))
+  const input = phone.match(/<input\b[^>]*name="recipient"[^>]*>/)?.[0]
+  assert.ok(input)
+  assert.match(input, /aria-invalid="true"/)
+  assert.match(input, /aria-invalid:ring-0/)
+  assert.match(input, /dark:aria-invalid:ring-0/)
+  assert.doesNotMatch(input, /aria-invalid:ring-3/)
+  assert.match(phone, /focus-within:ring-3/)
+  assert.match(phone, /focus-within:ring-destructive/)
+
+  const view = mount(SendConfirmation, { quote, isSending: false, sendError: null, onSend() {} })
+  const props = view.find("Checkbox").props
+  const checkbox = renderToString(React.createElement(module.exports.Checkbox, { ...props, checked: true }))
+  assert.match(checkbox, /aria-checked="true"/)
+  assert.match(checkbox, /data-checked:bg-card/)
+  assert.match(checkbox, /data-checked:text-foreground/)
+  assert.doesNotMatch(checkbox, /data-checked:bg-primary|data-checked:text-primary-foreground|shadow-/)
+  assert.match(checkbox, /data-slot="checkbox-indicator"/)
+})
+
+test("replacement icon opens the existing picker without uploading or clearing anything", () => {
+  let opened = 0
+  const view = mount(DocumentStep, { document: ready, storedDocument: null, file: null, selection: { status: "empty" }, upload: { status: "idle" }, maxFileBytes: 1024, maxPages: 15, recipientSummary: "Saved phone", confirmation: "Send", onSelectFile() { assert.fail("opening/cancelling must not select") }, onContinue() {} })
+  view.find("input").props.ref.current = { click() { opened++ } }
+  assert.equal(view.find("input").props.tabIndex, -1)
+  assert.equal(view.findWhere((node) => node.props?.["data-file-trigger"]), null)
+  view.find("DocumentSummary").props.onReplace()
+  assert.equal(opened, 1)
+  view.find("input").props.onChange({ currentTarget: { files: null, value: "" } })
+  assert.ok(view.findWhere((node) => node.props?.["data-confirmation-panel"]))
+  view.update({ isLocked: true })
+  view.find("DocumentSummary").props.onReplace()
+  assert.equal(opened, 1)
+  assert.equal(view.find("input").props.disabled, true)
+})
+
+test("saved phone panel stays mounted on the right throughout document preparation", () => {
+  const view = mount(DocumentStep, { document: ready, storedDocument: null, file: null, selection: { status: "empty" }, upload: { status: "idle" }, maxFileBytes: 1024, maxPages: 15, recipientSummary: "Saved phone", confirmation: "Send", onSelectFile() {}, onContinue() {} })
+  const summary = view.findWhere((node) => node.props?.["data-recipient-summary"])
+  view.update({ document: processing, file: sample(), confirmation: undefined })
+  const processingSummary = view.findWhere((node) => node.props?.["data-recipient-summary"])
+  assert.equal(processingSummary.key, summary.key)
+  assert.equal(processingSummary.props.className, summary.props.className)
+  assert.equal(view.findWhere((node) => node.props?.["data-confirmation-panel"]), null)
+  assert.ok(view.findWhere((node) => node.props?.["data-file-trigger"]))
+  view.update({ document: { ...metadata, status: "failed", error: "INVALID_PDF" } })
+  assert.ok(view.findWhere((node) => node.props?.["data-recipient-summary"]))
+})
+
+test("replacement preserves phone through upload and preparation then returns directly to confirmation", async () => {
+  let respond, calls = 0
+  globalThis.fetch = async (url) => {
+    calls++
+    assert.equal(url, "/api/session/document")
+    return await new Promise((resolve) => { respond = resolve })
+  }
+  const view = flow(ready, { recipient: savedRecipient, quote })
+  const staleSend = view.confirmation().onSend
+  view.document().onSelectFile(sample())
+  assert.deepEqual(view.summary().recipient, savedRecipient)
+  assert.equal(view.summary().disabled, true)
+  assert.equal(view.confirmation(), undefined)
+  staleSend()
+  assert.equal(calls, 1)
+  respond({ ok: true, json: async () => ({ ...session(processing), recipient: savedRecipient }) })
+  await tick()
+  assert.deepEqual(view.summary().recipient, savedRecipient)
+  assert.equal(view.confirmation(), undefined)
+  view.update({ session: { ...session({ ...ready, objectKey: "replacement" }), recipient: savedRecipient, quote } })
+  assert.equal(view.step(), 3)
+  assert.equal(view.recipient(), undefined, "phone does not need a second Continue")
+  assert.equal(view.summary().disabled, false)
+  assert.ok(view.confirmation())
+  const confirmation = mount(SendConfirmation, view.confirmation())
+  assert.equal(confirmation.find("Checkbox").props.checked, false)
+  assert.equal(calls, 1)
+})
+
+test("saved phone survives replacement errors, ready HTTP responses, and processing refresh", async () => {
+  let calls = 0
+  globalThis.fetch = async () => {
+    calls++
+    if (calls === 1) throw new Error("offline")
+    return { ok: true, json: async () => ({ ...session(ready), recipient: savedRecipient, quote }) }
+  }
+  const view = flow(ready, { recipient: savedRecipient, quote })
+  view.document().onSelectFile(sample())
+  await tick()
+  assert.equal(view.document().upload.status, "error")
+  assert.deepEqual(view.summary().recipient, savedRecipient)
+  assert.equal(view.confirmation(), undefined)
+  await view.document().onContinue()
+  assert.ok(view.confirmation())
+  assert.equal(view.recipient(), undefined)
+
+  const restored = flow(processing, { recipient: savedRecipient })
+  assert.deepEqual(restored.summary().recipient, savedRecipient)
+  restored.update({ session: { ...session(ready), recipient: savedRecipient, quote } })
+  assert.ok(restored.confirmation())
+  assert.equal(restored.recipient(), undefined)
+})
+
+test("replacing a document does not discard or silently approve an unsaved phone edit", async () => {
+  globalThis.fetch = async (url) => {
+    assert.equal(url, "/api/session/document")
+    return { ok: true, json: async () => ({ ...session(ready), recipient: savedRecipient, quote }) }
+  }
+  const view = flow(ready, { recipient: savedRecipient, quote })
+  view.summary().onEdit()
+  view.recipient().onRecipientChange("04-1234567")
+  view.document().onSelectFile(sample())
+  await tick()
+  assert.equal(view.confirmation(), undefined)
+  assert.equal(view.recipient().recipient, "04-1234567")
+  assert.equal(view.summary(), undefined)
+})
+
+test("Send is gated by acknowledgment and is inert while its panel exits", () => {
+  let sent = 0
+  const view = mount(SendConfirmation, { quote, isSending: false, sendError: null, onSend() { sent++ } })
+  assert.equal(view.find("Checkbox").props.checked, false)
+  view.find("Button").props.onClick()
+  assert.equal(sent, 0)
+  view.find("Checkbox").props.onCheckedChange(true)
+  assert.equal(view.find("Button").props.disabled, false)
+  view.find("Button").props.onClick()
+  assert.equal(sent, 1)
+  view.update({ isSending: true })
+  assert.equal(view.find("Button").props.disabled, true)
+  assert.equal(view.find("Checkbox").props.disabled, true)
+  try {
+    globalThis.uploadTestPresent = false
+    view.update({ isSending: false })
+    assert.equal(view.find("section").props.inert, true)
+    view.find("Button").props.onClick()
+    assert.equal(sent, 1)
+  } finally {
+    globalThis.uploadTestPresent = true
+  }
+})
+
+test("editing phone removes confirmation; stale Send callbacks cannot transmit", async () => {
+  globalThis.fetch = () => { assert.fail("editing alone must not send") }
+  const view = flow(ready, { recipient: savedRecipient, quote })
+  const staleSend = view.confirmation().onSend
+  view.summary().onEdit()
+  assert.equal(view.confirmation(), undefined)
+  assert.ok(view.recipient())
+  staleSend()
+  await tick()
+  view.recipient().onContinue()
+  assert.ok(view.confirmation())
+  assert.equal(view.recipient(), undefined)
+})
+
+test("replacement/cancel and quote snapshots invalidate only the right confirmation", async () => {
+  globalThis.fetch = () => { assert.fail("cancel and invalid files should never upload/send") }
+  const view = flow(ready, { recipient: savedRecipient, quote })
+  const originalKey = view.document().confirmation.key
+  view.document().onSelectFile(null)
+  assert.equal(view.document().confirmation.key, originalKey)
+  view.update({ session: { ...session(ready), recipient: { ...savedRecipient }, quote: { ...quote } } })
+  assert.equal(view.document().confirmation.key, originalKey, "identical snapshots preserve acknowledgment")
+  view.update({ session: { ...session(ready), recipient: savedRecipient, quote: { ...quote, amount: "30.00" } } })
+  assert.notEqual(view.document().confirmation.key, originalKey, "changed price remounts unchecked confirmation")
+  const staleSend = view.confirmation().onSend
+  view.document().onSelectFile(new File(["bad"], "bad.exe"))
+  assert.equal(view.confirmation(), undefined)
+  assert.deepEqual(view.summary().recipient, savedRecipient)
+  assert.equal(view.summary().disabled, true)
+  staleSend()
+  await tick()
+})
+
+test("Send acknowledgment shows existing transmission UI and duplicate clicks do not resend", async () => {
+  let calls = 0, respond
+  globalThis.fetch = async (url) => {
+    assert.equal(url, "/api/session/fax")
+    calls++
+    return await new Promise((resolve) => { respond = resolve })
+  }
+  const view = flow(ready, { recipient: savedRecipient, quote })
+  const send = view.confirmation().onSend
+  send(); send()
+  view.document().onSelectFile(sample())
+  assert.equal(calls, 1)
+  assert.equal(view.confirmation().isSending, true)
+  assert.equal(view.document().file, null)
+  assert.equal(view.find("FaxDeliveryStatusStep"), null)
+  respond({ ok: true })
+  await tick()
+  assert.ok(view.find("FaxDeliveryStatusStep"))
+  assert.equal(view.document(), undefined)
+})
+
+test("Send errors remain beside checkbox and retry does not create payment", async () => {
+  let calls = 0
+  globalThis.fetch = async (url) => { assert.equal(url, "/api/session/fax"); return { ok: ++calls > 1 } }
+  const view = flow(ready, { recipient: savedRecipient, quote })
+  const key = view.document().confirmation.key
+  view.confirmation().onSend()
+  await tick()
+  assert.ok(view.confirmation().sendError)
+  assert.equal(view.document().confirmation.key, key)
+  view.confirmation().onSend()
+  await tick()
+  assert.equal(calls, 2)
+  assert.ok(view.find("FaxDeliveryStatusStep"))
+})
+
+test("already-paid retry needs neither a second payment acknowledgment nor a new sale", async () => {
+  const view = flow(ready, { recipient: savedRecipient, payment: { status: "paid", checkoutUrl: null } })
+  assert.equal(view.confirmation().isPaid, true)
+  const panel = mount(SendConfirmation, { ...view.confirmation() })
+  assert.equal(panel.find("Checkbox"), null)
+  assert.equal(panel.find("Button").props.disabled, false)
+  globalThis.fetch = async (url) => { assert.equal(url, "/api/session/fax/retry"); return { ok: true } }
+  view.confirmation().onSend()
+  await tick()
+  assert.ok(view.find("FaxDeliveryStatusStep"))
 })

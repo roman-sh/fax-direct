@@ -8,10 +8,10 @@ import { EntryCard, EntryGuide, EntryMotion } from "@/components/fax-flow/entry-
 import { FaxDeliveryStatusStep } from "@/components/fax-flow/fax-delivery-status-step"
 import type { FaxUiLocale } from "@/components/fax-flow/fax-status-messages"
 import type { FaxStep } from "@/components/fax-flow/flow-card"
-import { PaymentStep } from "@/components/fax-flow/payment-step"
 import { PaymentCheckout } from "@/components/fax-flow/payment-checkout"
 import { RecipientForm } from "@/components/fax-flow/recipient-step"
-import { SendFirstStep } from "@/components/fax-flow/send-first-step"
+import { RecipientSummary } from "@/components/fax-flow/recipient-summary"
+import { SendConfirmation } from "@/components/fax-flow/send-confirmation"
 import { useDocumentSelection } from "@/components/fax-flow/use-document-selection"
 import { useDocumentUpload } from "@/components/fax-flow/use-document-upload"
 import { useFaxRetry } from "@/components/fax-flow/use-fax-retry"
@@ -130,8 +130,8 @@ function HydratedFaxFlow({
   isStartingNewFax: boolean
   onStartNewFax: () => void
 }) {
-  // Document and recipient are phases of the same mounted card. Only the
-  // explicit Continue action replaces it with confirmation/delivery (step 3).
+  // Document, recipient and confirmation share one mounted entry card.
+  // Only an acknowledged Send switches to the existing transmission view.
   const [activeStep, setActiveStep] = useState<FaxStep>(() =>
     getRestoredStep(session)
   )
@@ -166,6 +166,7 @@ function HydratedFaxFlow({
   // Keep replacement locked through server-side preparation as well as upload.
   const documentRequestPending = useRef(false)
   const recipientRequestPending = useRef(false)
+  const sendRequestPending = useRef(false)
   const [hasUnsubmittedDocument, setHasUnsubmittedDocument] = useState(false)
   // Selecting a replacement invalidates all document-derived UI immediately.
   // The saved session remains untouched until the server accepts the upload.
@@ -185,13 +186,18 @@ function HydratedFaxFlow({
     }
   }, [isDeliveryLocked])
   const [recipient, setRecipient] = useState(
-    readyDocument ? (session.recipient?.displayValue ?? "") : ""
+    session.recipient?.displayValue ?? ""
   )
   const documentUpload = useDocumentUpload()
   const recipientSave = useRecipientSave()
   const { file, selection, selectFile } = useDocumentSelection({
     maxFileBytes,
   })
+  // Replacing a document does not erase the saved phone or turn an unsaved
+  // phone edit into an approved recipient. Only matching saved details skip entry.
+  const recipientValidation = validateIsraeliFaxNumber(recipient)
+  const hasSavedRecipient = session.recipient !== null && recipientValidation.ok &&
+    recipientValidation.normalized === session.recipient.e164
 
   // The accepted upload replaces the local snapshot and reconnects the socket.
   // Only that refreshed stream may complete this upload, never the old document.
@@ -204,7 +210,7 @@ function HydratedFaxFlow({
       case DOCUMENT_STATUS.ready:
         documentRequestPending.current = false
         setIsAwaitingDocument(false)
-        setActiveStep(2)
+        setActiveStep(hasSavedRecipient ? 3 : 2)
         break
 
       case DOCUMENT_STATUS.failed:
@@ -212,7 +218,7 @@ function HydratedFaxFlow({
         setIsAwaitingDocument(false)
         break
     }
-  }, [isAwaitingDocument, displayedDocument?.status])
+  }, [isAwaitingDocument, displayedDocument?.status, hasSavedRecipient])
 
   const storedDocument = file ? null : readyDocument
   const fileSummary =
@@ -222,12 +228,26 @@ function HydratedFaxFlow({
     (recipient.trim() || "מספר הנמען")
   const pageCount = readyDocument?.pageCount ?? null
   const hasStarted = file !== null || session.document !== null || activeStep === 3
+  const isShowingDelivery = activeStep === 3 && isDeliveryPhase && !isAwaitingResend
+  const isPaid = session.payment?.status === PAYMENT_STATUS.paid
+  const canReview = !isShowingDelivery && activeStep === 3 &&
+    readyDocument !== null && session.recipient !== null && (quote !== null || isPaid)
+  const reviewAllowed = useRef(canReview)
+  reviewAllowed.current = canReview
+  // Price changes invalidate acknowledgment too; ordinary identical WebSocket
+  // snapshots must not clear a checkbox the customer has just checked.
+  const confirmationKey = JSON.stringify([
+    readyDocument?.objectKey, readyDocument?.originalName, readyDocument?.sizeBytes,
+    readyDocument?.pageCount, session.recipient?.e164,
+    quote?.amount, quote?.currency, isPaid,
+  ])
 
   function handleFileSelection(nextFile: File | null) {
     if (
       !nextFile ||
       isDeliveryLocked ||
       isSubmitting ||
+      sendRequestPending.current ||
       recipientRequestPending.current ||
       documentRequestPending.current ||
       displayedDocument?.status === DOCUMENT_STATUS.processing
@@ -235,6 +255,7 @@ function HydratedFaxFlow({
       return
     }
 
+    reviewAllowed.current = false
     setActiveStep(1)
     setIsAwaitingDocument(false)
     setHasUnsubmittedDocument(true)
@@ -245,7 +266,7 @@ function HydratedFaxFlow({
   }
 
   function handleOpenStep(step: FaxStep) {
-    if (recipientRequestPending.current) return
+    if (recipientRequestPending.current || sendRequestPending.current) return
     if ((isDeliveryLocked || isSubmitting) && step !== 3) {
       return
     }
@@ -258,6 +279,7 @@ function HydratedFaxFlow({
       setIsEditingFailedFax(true)
     }
 
+    if (step !== 3) reviewAllowed.current = false
     setActiveStep(step)
   }
 
@@ -268,7 +290,7 @@ function HydratedFaxFlow({
 
     // Back/Continue reuses the document unless a file was explicitly selected.
     if (!hasUnsubmittedDocument && readyDocument) {
-      setActiveStep(2)
+      setActiveStep(hasSavedRecipient ? 3 : 2)
       return
     }
 
@@ -304,7 +326,7 @@ function HydratedFaxFlow({
     if (updatedSession.document?.status === DOCUMENT_STATUS.ready) {
       documentRequestPending.current = false
       setIsAwaitingDocument(false)
-      setActiveStep(2)
+      setActiveStep(hasSavedRecipient ? 3 : 2)
     } else if (updatedSession.document?.status === DOCUMENT_STATUS.processing) {
       setIsAwaitingDocument(true)
     } else {
@@ -313,13 +335,16 @@ function HydratedFaxFlow({
   }
 
   function handleRecipientChange(nextRecipient: string) {
-    if (recipientRequestPending.current) return
+    if (recipientRequestPending.current || sendRequestPending.current || isSubmitting) return
+    reviewAllowed.current = false
+    setActiveStep(2)
     recipientSave.reset()
     setRecipient(nextRecipient)
   }
 
   async function handleRecipientContinue() {
-    if (!readyDocument || isSubmitting || recipientRequestPending.current) {
+    if (!readyDocument || activeStep !== 2 || isDeliveryLocked || isSubmitting ||
+      documentRequestPending.current || recipientRequestPending.current || sendRequestPending.current) {
       return
     }
     const validation = validateIsraeliFaxNumber(recipient)
@@ -349,30 +374,41 @@ function HydratedFaxFlow({
   }
 
   async function handleFaxRetry() {
-    if (!readyDocument) {
+    if (!readyDocument || isSubmitting || sendRequestPending.current) {
       return
     }
-
-    const accepted = await faxRetry.retry()
-    if (accepted) {
-      setIsEditingFailedFax(false)
-      setIsDeliveryRequested(true)
-      setActiveStep(3)
+    sendRequestPending.current = true
+    try {
+      const accepted = await faxRetry.retry()
+      if (accepted) {
+        setIsEditingFailedFax(false)
+        setIsDeliveryRequested(true)
+        setActiveStep(3)
+      }
+    } finally {
+      sendRequestPending.current = false
     }
   }
 
   async function handleFaxSend() {
-    if (!readyDocument || !session.recipient || !quote) return
+    if (!reviewAllowed.current || !readyDocument || !session.recipient ||
+      (!quote && !isPaid) || isSubmitting || sendRequestPending.current ||
+      documentRequestPending.current || recipientRequestPending.current) return
 
     if (isAwaitingResend) {
       await handleFaxRetry()
       return
     }
 
-    const accepted = await faxSend.send()
-    if (accepted) {
-      setIsDeliveryRequested(true)
-      setActiveStep(3)
+    sendRequestPending.current = true
+    try {
+      const accepted = await faxSend.send()
+      if (accepted) {
+        setIsDeliveryRequested(true)
+        setActiveStep(3)
+      }
+    } finally {
+      sendRequestPending.current = false
     }
   }
 
@@ -384,7 +420,7 @@ function HydratedFaxFlow({
       data-fax-step={activeStep}
     >
       <EntryCard layout className="min-h-[27rem] gap-0 py-0 shadow-xl shadow-foreground/5">
-        {activeStep !== 3 ? (
+        {!isShowingDelivery ? (
           <DocumentStep
             document={displayedDocument}
             file={file}
@@ -397,18 +433,28 @@ function HydratedFaxFlow({
             onContinue={handleDocumentContinue}
             howItWorks={!hasStarted ? <HowItWorks price={price} inline anchorId="pricing" /> : undefined}
             isLocked={isSubmitting || recipientSave.state.status === "saving"}
-            recipientForm={readyDocument ? (
+            recipientForm={readyDocument && !canReview ? (
               <RecipientForm
                 compact
-                isActive={!isDeliveryLocked}
+                autoConfirm
+                isActive={!isDeliveryLocked && activeStep === 2}
                 recipient={recipient}
                 save={recipientSave.state}
                 onRecipientChange={handleRecipientChange}
                 onContinue={() => void handleRecipientContinue()}
               />
             ) : undefined}
+            recipientSummary={activeStep !== 2 && hasSavedRecipient && session.recipient ? (
+              <RecipientSummary recipient={session.recipient} disabled={isSubmitting || !readyDocument}
+                onEdit={() => handleOpenStep(2)} />
+            ) : undefined}
+            confirmation={canReview ? (
+              <SendConfirmation key={confirmationKey} quote={quote} isPaid={isPaid}
+                isSending={isSubmitting} sendError={sendState.status === "error" ? sendState.message : null}
+                onSend={() => void handleFaxSend()} />
+            ) : undefined}
           />
-        ) : isDeliveryPhase && !isAwaitingResend ? (
+        ) : (
             <FaxDeliveryStatusStep
               fax={session.fax}
               fileSummary={readyDocument?.originalName ?? fileSummary}
@@ -428,37 +474,6 @@ function HydratedFaxFlow({
               paymentAction={session.payment?.status !== PAYMENT_STATUS.paid ? (
                 <PaymentCheckout payment={session.payment} quote={quote} />
               ) : undefined}
-            />
-          ) : isAwaitingResend && session.payment?.status === PAYMENT_STATUS.paid ? (
-            <PaymentStep
-              fileSummary={readyDocument?.originalName ?? fileSummary}
-              recipientSummary={
-                session.recipient?.displayValue ?? recipientSummary
-              }
-              pageCount={pageCount}
-              payment={session.payment}
-              paymentStart={{ status: "idle" }}
-              quote={quote}
-              isResend={isAwaitingResend}
-              isSending={faxRetry.state.status === "starting"}
-              sendError={
-                faxRetry.state.status === "error"
-                  ? faxRetry.state.message
-                  : null
-              }
-              onBack={() => handleOpenStep(2)}
-              onSend={() => void handleFaxRetry()}
-            />
-          ) : (
-            <SendFirstStep
-              fileSummary={readyDocument?.originalName ?? fileSummary}
-              recipientSummary={session.recipient?.displayValue ?? recipientSummary}
-              pageCount={pageCount}
-              quote={quote}
-              isSending={isSubmitting}
-              sendError={sendState.status === "error" ? sendState.message : null}
-              onBack={() => handleOpenStep(2)}
-              onSend={() => void handleFaxSend()}
             />
         )}
       </EntryCard>

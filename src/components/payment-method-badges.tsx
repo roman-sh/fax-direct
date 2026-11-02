@@ -1,11 +1,10 @@
-import { CreditCard } from "lucide-react"
 import Image from "next/image"
 
-// Original acceptance marks; preserve the artwork's proportions and clear space.
+// Transparent wordmarks share the same compact row in confirmation and FAQ.
 const wallets = [
-  { name: "bit", src: "/payment-methods/bit.svg", width: 21, height: 21 },
-  { name: "Apple Pay", src: "/payment-methods/apple-pay.svg", width: 33, height: 21 },
-  { name: "Google Pay", src: "/payment-methods/google-pay.svg", width: 52, height: 35 },
+  { name: "bit", src: "/payment-methods/bit.svg", width: 34, height: 19 },
+  { name: "Apple Pay", src: "/payment-methods/apple-pay.svg", width: 50, height: 22 },
+  { name: "Google Pay", src: "/payment-methods/google-pay.svg", width: 54, height: 22 },
 ]
 
 export function PaymentMethodBadges({
@@ -13,15 +12,21 @@ export function PaymentMethodBadges({
 }: {
   includeCreditCard?: boolean
 }) {
-  // Google Pay's SVG includes transparent clear space above and below the mark.
-  // Let that whitespace overflow instead of making the entire row taller.
   const slotClass = "flex h-6 w-14 shrink-0 items-center justify-center"
 
   return (
     <span role="group" aria-label="אמצעי תשלום" className="inline-flex max-w-full flex-wrap items-center gap-1 align-middle">
       {includeCreditCard ? (
         <span className={slotClass} role="img" aria-label="כרטיס אשראי" title="כרטיס אשראי">
-          <CreditCard aria-hidden="true" className="size-6 text-foreground" />
+          <svg aria-hidden="true" width="32" height="22" viewBox="0 0 32 22" fill="none">
+            <rect x="1" y="1" width="30" height="20" rx="3" fill="#355569" />
+            <path d="M4 1h24a3 3 0 0 1 3 3v3H1V4a3 3 0 0 1 3-3Z" fill="#53798F" />
+            <rect x="5" y="9" width="7" height="5" rx="1" fill="#E4C580" />
+            <path d="M7.5 9v5M5 11.5h7" stroke="#B79551" strokeWidth=".7" />
+            <path d="M5 17h5m3 0h5" stroke="#E6EDF1" strokeWidth="1.2" strokeLinecap="round" />
+            <circle cx="24" cy="16" r="2.5" fill="#DEE8EE" />
+            <circle cx="27" cy="16" r="2.5" fill="#A8BEC9" fillOpacity=".9" />
+          </svg>
         </span>
       ) : null}
       {wallets.map(({ name, src, width, height }) => (

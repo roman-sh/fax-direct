@@ -1,4 +1,4 @@
-import { useId, useState, type DragEvent, type ReactNode } from "react"
+import { useId, useRef, useState, type DragEvent, type ReactNode } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import {
   ArrowLeft,
@@ -37,6 +37,8 @@ type DocumentStepProps = {
   previewPdfUrl?: string
   howItWorks?: ReactNode
   recipientForm?: ReactNode
+  recipientSummary?: ReactNode
+  confirmation?: ReactNode
   isRestoring?: boolean
   isLocked?: boolean
 }
@@ -54,10 +56,13 @@ export function DocumentStep({
   previewPdfUrl,
   howItWorks,
   recipientForm,
+  recipientSummary,
+  confirmation,
   isRestoring = false,
   isLocked = false,
 }: DocumentStepProps) {
   const inputId = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
   const statusId = useId()
   const [isDragging, setIsDragging] = useState(false)
   const readyDocument = document?.status === DOCUMENT_STATUS.ready
@@ -74,6 +79,9 @@ export function DocumentStep({
     file?.name ?? document?.originalName ?? storedDocument?.originalName
   const hasDocumentDetails = Boolean(displayedName) || isBusy || hasError
   const isReady = readyDocument !== null && !isBusy && !hasError
+  const isConfirming = isReady && Boolean(confirmation) && Boolean(recipientSummary)
+  const isPhoneSummary = Boolean(recipientSummary)
+  const phonePanel = recipientSummary ?? (isReady ? recipientForm : undefined)
   const isSelectionDisabled = isBusy || isRestoring || isLocked
   const canRetry = file !== null && selection.status === "valid" &&
     (upload.status === "error" ||
@@ -97,14 +105,16 @@ export function DocumentStep({
     <>
       <motion.div layout="position">
         <CardHeading
-          title={isReady ? "המסמך ומספר הפקס" : "בחירת המסמך"}
-          description={isRestoring ? "משחזרים את פרטי השליחה…" : isReady ? "המסמך מוכן. הזינו את מספר הפקס של הנמען." : "המסמך יעלה אוטומטית לאחר הבחירה."}
+          title={isConfirming ? "אישור ושליחה" : isReady ? "המסמך ומספר הפקס" : "בחירת המסמך"}
+          description={isRestoring ? "משחזרים את פרטי השליחה…" : isConfirming ? "בדקו את פרטי הפקס לפני השליחה." : isReady ? "המסמך מוכן. הזינו את מספר הפקס של הנמען." : "המסמך יעלה אוטומטית לאחר הבחירה."}
         />
       </motion.div>
       <CardContent className="flex min-h-0 flex-1 flex-col gap-4 p-5 sm:p-7">
         <input
           id={inputId}
+          ref={inputRef}
           type="file"
+          tabIndex={isReady ? -1 : undefined}
           disabled={isSelectionDisabled}
           className="peer sr-only"
           aria-label="בחירת מסמך או תמונה לשליחה"
@@ -121,8 +131,11 @@ export function DocumentStep({
         <motion.div
           layout
           dir="rtl"
-          data-entry-layout={isReady ? "recipient" : hasDocumentDetails ? "processing" : "intro"}
-          className="relative grid flex-1 gap-4 peer-focus-visible:[&_[data-file-trigger]]:ring-3 peer-focus-visible:[&_[data-file-trigger]]:ring-ring/40 md:grid-cols-2"
+          data-entry-layout={isConfirming ? "confirmation" : isReady ? "recipient" : hasDocumentDetails ? "processing" : "intro"}
+          className={cn(
+            "relative grid flex-1 gap-4 peer-focus-visible:[&_[data-file-trigger]]:ring-3 peer-focus-visible:[&_[data-file-trigger]]:ring-ring/40 md:grid-cols-2",
+            (isReady || isPhoneSummary) && "md:grid-rows-[auto_1fr]"
+          )}
         >
           {!hasDocumentDetails && howItWorks ? (
             <EntryGuide inline data-guide-position="inside">
@@ -132,11 +145,12 @@ export function DocumentStep({
           <AnimatePresence initial={false} mode="popLayout">
           {!isReady ? <motion.label
             key="upload"
-            layout="position"
+            layout
             initial={false}
             animate={{ opacity: isSelectionDisabled ? 0.6 : 1 }}
             exit={{ opacity: 0, y: -12, transition: { duration: 0.18 } }}
             data-file-trigger
+            data-upload-size="full"
             htmlFor={inputId}
             onDragOver={(event) => {
               event.preventDefault()
@@ -149,21 +163,22 @@ export function DocumentStep({
             onDrop={handleFileDrop}
             aria-disabled={isSelectionDisabled}
             className={cn(
-              "group relative z-10 flex min-h-48 min-w-0 cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-input bg-muted/40 p-5 text-center transition-colors hover:border-brand/60 hover:bg-brand-subtle/40 md:row-start-1",
+              "group relative z-10 flex min-w-0 cursor-pointer items-center justify-center rounded-xl border border-dashed border-input bg-muted/40 text-center transition-colors md:row-start-1",
+              "min-h-48 flex-col gap-3 p-5 hover:border-brand/60 hover:bg-brand-subtle/40",
               hasDocumentDetails ? "md:col-start-1" : "md:col-start-2",
               isDragging && "border-brand bg-brand-subtle/60",
               isSelectionDisabled && "cursor-wait"
             )}
           >
-            <span className="flex size-12 items-center justify-center rounded-xl border border-border bg-card text-brand shadow-sm">
+            <motion.span layout="position" className="flex size-12 items-center justify-center rounded-xl border border-border bg-card text-brand shadow-sm">
               <Upload aria-hidden="true" className="size-6" />
-            </span>
-            <span className="flex flex-col gap-1">
+            </motion.span>
+            <motion.span layout="position" className="flex flex-col gap-1">
               <span className="text-sm font-semibold">
-                {displayedName ? "בחירת מסמך אחר" : "בחירת מסמך או תמונה"}
+                {displayedName ? "בחרו מסמך אחר" : "בחרו מסמך או תמונה"}
               </span>
               <span className="text-xs text-muted-foreground">או גררו לכאן קובץ מהמחשב</span>
-            </span>
+            </motion.span>
             <span className="text-xs text-muted-foreground">
               עד {maxPages} עמודים · עד <bdi dir="ltr">{formatMegabytes(maxFileBytes)}MB</bdi>
             </span>
@@ -178,59 +193,70 @@ export function DocumentStep({
             exit={{ opacity: 0, y: -12, transition: { duration: 0.18 } }}
             data-document-details
             className={cn(
-              "relative z-20 flex min-w-0 flex-col justify-center md:row-start-1",
-              isReady ? "md:col-start-1" : "md:col-start-2"
+              "relative z-20 flex min-w-0 flex-col justify-center",
+              isReady ? "md:col-start-1 md:row-start-1" : cn("md:col-start-2 md:row-start-1", isPhoneSummary && "md:row-span-2")
             )}
           >
-            <div aria-busy={isBusy} className="flex h-full min-w-0 flex-col justify-center gap-4 rounded-xl bg-muted/25 p-4 sm:p-5">
+            <div aria-busy={isBusy} className={cn("flex min-w-0 flex-col justify-center gap-4", !isReady && "h-full rounded-xl bg-muted/25 p-4 sm:p-5")}>
               {hasDocumentDetails ? <>
                 {isReady && readyDocument ? (
-                  <DocumentSummary document={readyDocument} previewPdfUrl={previewPdfUrl} />
+                  <DocumentSummary document={readyDocument} previewPdfUrl={previewPdfUrl}
+                    disabled={isSelectionDisabled}
+                    onReplace={() => { if (!isSelectionDisabled) inputRef.current?.click() }} />
                 ) : displayedName ? (
                   <div className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card p-3">
                     <FileText aria-hidden="true" className="size-6 shrink-0 text-brand" />
                     <div className="min-w-0 flex-1">
-                      <p dir="auto" title={displayedName} data-clarity-mask="true" className="truncate text-sm font-medium">{displayedName}</p>
+                      <p dir="auto" title={displayedName} data-clarity-mask="true" className="truncate text-right text-sm font-medium">{displayedName}</p>
                       <p className="mt-1 text-xs text-muted-foreground"><bdi dir="ltr">{formatFileSize(file?.size ?? document?.sizeBytes ?? 0)}</bdi></p>
                     </div>
                     {isBusy ? <Spinner className="size-4 shrink-0 text-brand" /> : hasError ? <CircleAlert aria-hidden="true" className="size-4 shrink-0 text-destructive" /> : null}
                   </div>
                 ) : null}
-                <p id={statusId} role={hasError ? "alert" : "status"} className={cn("text-center text-sm leading-relaxed text-muted-foreground", hasError && "text-destructive")}>
+                <p id={statusId} role={hasError ? "alert" : "status"} className={cn("text-center text-sm leading-relaxed text-muted-foreground", hasError && "text-destructive", isReady && "sr-only")}>
                   {statusMessage}
-                  {isBusy ? <span className="mt-1 block text-xs">בסיום תוכלו להזין כאן את מספר הפקס.</span> : null}
+                  {isBusy && !isPhoneSummary ? <span className="mt-1 block text-xs">בסיום תוכלו להזין כאן את מספר הפקס.</span> : null}
                 </p>
                 {canRetry && !isBusy ? <Button type="button" variant="outline" onClick={onContinue} className="self-center">נסו שוב</Button> : null}
-                {isReady ? (
-                  <label
-                    data-file-trigger
-                    htmlFor={inputId}
-                    aria-disabled={isSelectionDisabled}
-                    className={cn("inline-flex cursor-pointer items-center justify-center gap-1.5 self-center rounded-sm text-xs text-muted-foreground underline decoration-border underline-offset-4 hover:text-brand", isSelectionDisabled && "pointer-events-none opacity-50")}
-                  >
-                    <Upload aria-hidden="true" className="size-3.5" />
-                    החלפת מסמך
-                  </label>
-                ) : null}
               </> : null}
             </div>
           </motion.div> : null}
           </AnimatePresence>
           <AnimatePresence initial={false} mode="popLayout">
-          {isReady && recipientForm ? (
+          {phonePanel ? (
             <motion.div
               key="recipient"
-              layout="position"
+              layout
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12, transition: { duration: 0.18 } }}
               transition={{ ...ENTRY_LAYOUT_TRANSITION, opacity: { duration: 0.3, delay: 0.15 } }}
               data-recipient-panel
-              className="relative flex min-w-0 rounded-xl border border-border p-4 sm:p-5 md:col-start-2 md:row-start-1"
+              data-recipient-summary={isPhoneSummary || undefined}
+              className={cn(
+                "relative flex min-w-0",
+                isPhoneSummary ? "self-start md:col-start-1 md:row-start-2" : "p-4 sm:p-5 md:col-start-2 md:row-start-1 md:row-span-2"
+              )}
             >
-              {recipientForm}
+              <motion.div layout="position" className="flex w-full min-w-0">{phonePanel}</motion.div>
             </motion.div>
           ) : null}
+          </AnimatePresence>
+          <AnimatePresence initial={false} mode="popLayout">
+            {isConfirming ? (
+              <motion.div
+                key="confirmation"
+                layout="position"
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12, transition: { duration: 0.18 } }}
+                transition={{ ...ENTRY_LAYOUT_TRANSITION, opacity: { duration: 0.3, delay: 0.15 } }}
+                data-confirmation-panel
+                className="relative min-w-0 md:col-start-2 md:row-start-1 md:row-span-2"
+              >
+                {confirmation}
+              </motion.div>
+            ) : null}
           </AnimatePresence>
         </motion.div>
         {!isReady ? <motion.p layout="position" className="text-center text-sm text-muted-foreground">
@@ -245,7 +271,7 @@ export function DocumentStep({
             <ExternalLink aria-hidden="true" className="size-3.5" />
           </a>
         </motion.p> : null}
-        {isReady && !recipientForm ? <div className="flex justify-end">
+        {isReady && !phonePanel ? <div className="flex justify-end">
           <Button
             type="button"
             size="lg"

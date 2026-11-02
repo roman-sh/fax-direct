@@ -4,6 +4,14 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Chromium paints autofill over background-color. An inset fill keeps the
+   phone field on our card surface; the surrounding focus ring stays intact. */
+.fax-recipient-input:is(:autofill, :-webkit-autofill) {
+  box-shadow: 0 0 0 100vmax var(--card) inset;
+  -webkit-text-fill-color: var(--foreground);
+  caret-color: var(--foreground);
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

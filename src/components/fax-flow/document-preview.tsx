@@ -1,7 +1,9 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { Eye } from "lucide-react"
 
+import { SummaryAction } from "@/components/fax-flow/summary-action"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { ViewerDialog, ViewerDialogHeader } from "@/components/ui/viewer-dialog"
@@ -10,6 +12,8 @@ type DocumentPreviewProps = {
   documentName: string
   /** Public sample used by /dev/cards; real sessions leave this unset. */
   previewPdfUrl?: string
+  asButton?: boolean
+  disabled?: boolean
 }
 
 type PreviewState =
@@ -31,7 +35,7 @@ const PREVIEW_ERROR_MESSAGE = "לא הצלחנו לפתוח את התצוגה ה
  * With no sample override, opening requests a one-hour GET URL for the current
  * cookie-backed session. Closing discards the view; reopening requests a new
  * URL. No request is made just because the payment card is mounted.
- * @returns A link-style button and accessible modal with a visible close
+ * @returns A link-style or compact labelled button and modal with a visible close
  * control and a separate-tab fallback. Native PDF support and controls vary
  * by browser; the PDF loads directly from R2, without an external viewer site.
  * This component never writes edits back to the document used for fax delivery.
@@ -39,6 +43,8 @@ const PREVIEW_ERROR_MESSAGE = "לא הצלחנו לפתוח את התצוגה ה
 export function DocumentPreview({
   documentName,
   previewPdfUrl,
+  asButton = false,
+  disabled = false,
 }: DocumentPreviewProps) {
   const [isOpen, setIsOpen] = useState(false)
 
@@ -47,12 +53,22 @@ export function DocumentPreview({
       open={isOpen}
       onOpenChange={setIsOpen}
       trigger={
-        <button
-          type="button"
-          className="text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-brand focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
-        >
-          תצוגה מקדימה
-        </button>
+        asButton ? (
+          <SummaryAction
+            disabled={disabled}
+            label="תצוגה מקדימה"
+          >
+            <Eye aria-hidden="true" className="size-3.5" />
+          </SummaryAction>
+        ) : (
+          <button
+            type="button"
+            disabled={disabled}
+            className="text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-brand focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
+          >
+            תצוגה מקדימה
+          </button>
+        )
       }
     >
       {/* Closing unmounts this loader and aborts an unfinished URL request.

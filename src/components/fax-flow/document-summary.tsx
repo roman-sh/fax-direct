@@ -1,34 +1,57 @@
-import { Check, FileText } from "lucide-react"
+import { FileText, Pencil } from "lucide-react"
 
 import { DocumentPreview } from "@/components/fax-flow/document-preview"
+import { SummaryAction } from "@/components/fax-flow/summary-action"
 import type { FaxSessionReadyDocument } from "@/shared/session/fax-session.types"
 
 /** Compact attachment row, following Shadcn Space's public Attachment examples. */
 export function DocumentSummary({
   document,
   previewPdfUrl,
+  onReplace,
+  disabled = false,
 }: {
   document: FaxSessionReadyDocument
   previewPdfUrl?: string
+  onReplace?: () => void
+  disabled?: boolean
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-muted/30 p-3">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-card text-brand ring-1 ring-border">
-        <FileText aria-hidden="true" className="size-5" />
-      </span>
-      <div className="min-w-0 flex-1 text-start">
-        <p dir="auto" title={document.originalName} data-clarity-mask="true" className="truncate text-sm font-medium">
-          {document.originalName}
-        </p>
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          <span>{document.pageCount === 1 ? "עמוד אחד" : `${document.pageCount} עמודים`}</span>
-          <span aria-hidden="true">·</span>
-          <bdi dir="ltr">{formatFileSize(document.sizeBytes)}</bdi>
-          <span aria-hidden="true">·</span>
-          <DocumentPreview documentName={document.originalName} previewPdfUrl={previewPdfUrl} />
+    <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-border bg-muted/30 p-3">
+      <div className="flex min-w-0 flex-[1_1_12rem] items-center gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-card text-brand ring-1 ring-border">
+          <FileText aria-hidden="true" className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1 text-start">
+          <p dir="auto" title={document.originalName} data-clarity-mask="true" className="truncate text-right text-sm font-medium">
+            {document.originalName}
+          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <span>{document.pageCount === 1 ? "עמוד אחד" : `${document.pageCount} עמודים`}</span>
+            <span aria-hidden="true">·</span>
+            <bdi dir="ltr">{formatFileSize(document.sizeBytes)}</bdi>
+          </div>
         </div>
       </div>
-      <Check aria-label="המסמך מוכן" className="size-4 shrink-0 text-success" />
+      <span className="sr-only">המסמך מוכן</span>
+      <div role="group" aria-label="פעולות מסמך" className="ms-auto flex max-w-full flex-wrap items-center gap-2">
+        <DocumentPreview
+          asButton
+          disabled={disabled}
+          documentName={document.originalName}
+          previewPdfUrl={previewPdfUrl}
+        />
+        {onReplace ? (
+          <SummaryAction
+            disabled={disabled}
+            onClick={onReplace}
+            label="החלפת מסמך"
+            text="החלפה"
+          >
+            <Pencil aria-hidden="true" className="size-3.5" />
+          </SummaryAction>
+        ) : null}
+      </div>
     </div>
   )
 }
