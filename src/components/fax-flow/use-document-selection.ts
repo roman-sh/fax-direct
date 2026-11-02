@@ -28,7 +28,7 @@ export function useDocumentSelection({
 
     if (!nextFile) {
       setSelection({ status: "empty" })
-      return
+      return false
     }
 
     const extension = getDocumentExtension(nextFile.name)
@@ -44,7 +44,7 @@ export function useDocumentSelection({
       // Both the picker and drag-and-drop use this validation. Send the filename
       // to Clarity, but never upload the rejected file's contents.
       trackUnsupportedDocumentSelection(nextFile.name)
-      return
+      return false
     }
 
     if (nextFile.size > maxFileBytes) {
@@ -52,7 +52,7 @@ export function useDocumentSelection({
         status: "invalid",
         message: `גודל הקובץ המרבי הוא ${formatMegabytes(maxFileBytes)}MB.`,
       })
-      return
+      return false
     }
 
     if (nextFile.size === 0) {
@@ -60,10 +60,13 @@ export function useDocumentSelection({
         status: "invalid",
         message: "הקובץ ריק.",
       })
-      return
+      return false
     }
 
     setSelection({ status: "valid" })
+    // Return the result synchronously: selection starts its own upload without
+    // waiting for React to render the newly selected file.
+    return true
   }
 
   return {

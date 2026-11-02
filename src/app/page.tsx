@@ -4,7 +4,6 @@ import { cache } from "react"
 import { AppBar } from "@/components/app-bar"
 import { Faq } from "@/components/faq"
 import { FaxSheet } from "@/components/fax-sheet"
-import { HowItWorks } from "@/components/how-it-works"
 import { SiteFooter } from "@/components/site-footer"
 import { WhyChooseUs } from "@/components/why-choose-us"
 import { getMarketConfig } from "@/server/config/market-config.service"
@@ -73,13 +72,11 @@ export default async function Home() {
               locale="he-IL"
               maxFileBytes={config.fax.maxFileBytes}
               maxPages={config.fax.maxPages}
+              price={config.price}
             />
           </div>
         </main>
 
-        <div className="shrink-0 px-4 pb-10 sm:px-6 sm:pb-16">
-          <HowItWorks price={config.price} />
-        </div>
       </div>
 
       <WhyChooseUs />

@@ -1,18 +1,19 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { CreditCard, FileText, Phone, Send } from "lucide-react"
 
 import marketConfig from "../../../../config/market.il.json"
 
 import { PreviewCase, PreviewPage, useLocalStep } from "@/app/dev/_preview"
 import { DocumentStep } from "@/components/fax-flow/document-step"
+import { EntryCard, EntryGuide, EntryMotion } from "@/components/fax-flow/entry-motion"
 import { FaxDeliveryStatusStep } from "@/components/fax-flow/fax-delivery-status-step"
 import { FlowCard, type FaxStep } from "@/components/fax-flow/flow-card"
 import { PaymentStep } from "@/components/fax-flow/payment-step"
 import { PaymentCheckout } from "@/components/fax-flow/payment-checkout"
 import { PaymentStatusMessage } from "@/components/fax-flow/payment-status-message"
-import { RecipientStep } from "@/components/fax-flow/recipient-step"
+import { RecipientForm, RecipientStep } from "@/components/fax-flow/recipient-step"
 import { SendFirstStep } from "@/components/fax-flow/send-first-step"
 import type { PaymentStartState } from "@/components/fax-flow/use-payment"
 import { HowItWorks } from "@/components/how-it-works"
@@ -88,8 +89,13 @@ export default function CardDeckPreview() {
   return (
     <PreviewPage
       title="Card stack"
-      intro="Payment messages and the paid delivery stamp come first, followed by the send-first confirmation, payment, and resend layouts. All send and payment actions here are local simulations."
+      intro="Immediate upload comes first, followed by payment, confirmation, and delivery previews. All actions here are local simulations."
     >
+      <section id="document-upload" className="flex scroll-mt-6 flex-col gap-3">
+        <h2 className="font-mono text-sm font-semibold">Immediate document upload</h2>
+        <p className="text-sm text-muted-foreground">Local simulation only. The guide starts on the right, upload on the left. Choosing a file moves the guide below; preparation then reveals the phone input in the same card. No file leaves this page.</p>
+        <UploadPreview />
+      </section>
       <section id="liquid-metal-payment" className="flex scroll-mt-6 flex-col gap-3">
         <div className="flex flex-wrap items-baseline gap-3 border-b border-border pb-2">
           <h2 className="font-mono text-sm font-semibold">Payment button — liquid metal</h2>
@@ -292,6 +298,73 @@ export default function CardDeckPreview() {
   )
 }
 
+function UploadPreview() {
+  const attempt = useRef(0)
+  const [phase, setPhase] = useState<"empty" | "uploading" | "processing" | "ready" | "error">("empty")
+  const [isConfirming, setIsConfirming] = useState(false)
+  const [file, setFile] = useState<File | null>(null)
+  const [recipient, setRecipient] = useState("")
+  const document = file ? { ...DOCUMENT, originalName: file.name, sizeBytes: file.size } : DOCUMENT
+  const busy = phase === "uploading" || phase === "processing"
+
+  async function simulateSelection(nextFile: File | null) {
+    if (!nextFile || busy) return
+    const generation = ++attempt.current
+    setFile(nextFile)
+    setIsConfirming(false)
+    setPhase("uploading")
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    if (generation !== attempt.current) return
+    setPhase("processing")
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    if (generation !== attempt.current) return
+    setPhase("ready")
+  }
+
+  return <EntryMotion>
+    <div className="flex flex-wrap gap-2">
+      {(["empty", "uploading", "processing", "ready", "error"] as const).map((state) =>
+        <Button key={state} type="button" size="sm" variant="outline" onClick={() => {
+          attempt.current++
+          setFile(state === "empty" ? null : new File(["Preview only"], DOCUMENT.originalName))
+          setPhase(state)
+          setIsConfirming(false)
+        }}>{state}</Button>
+      )}
+    </div>
+    <p className="text-sm text-muted-foreground">The sample always reports two pages. Continue opens the existing confirmation; Send is inert.</p>
+    <EntryCard layout className="min-h-[27rem] gap-0 py-0 shadow-xl shadow-foreground/5">
+      {isConfirming ? (
+        <SendFirstStep fileSummary={document.originalName} recipientSummary={recipient} pageCount={2}
+          quote={QUOTE} previewPdfUrl={PREVIEW_PDF_URL} isSending={false} sendError={null}
+          onBack={() => setIsConfirming(false)} onSend={() => {}} />
+      ) : (
+        <DocumentStep
+          document={phase === "processing" ? { ...document, status: "processing" } : phase === "ready" ? document : null}
+          file={phase === "empty" ? null : file}
+          storedDocument={phase === "ready" ? document : null}
+          selection={{ status: file ? "valid" : "empty" }}
+          upload={phase === "uploading" ? { status: "uploading" } : phase === "error" ? { status: "error", message: "לא הצלחנו להעלות את המסמך. נסו שוב." } : { status: "idle" }}
+          maxFileBytes={marketConfig.fax.maxFileBytes} maxPages={marketConfig.fax.maxPages}
+          previewPdfUrl={PREVIEW_PDF_URL}
+          howItWorks={phase === "empty" ? <HowItWorks price={QUOTE} inline /> : undefined}
+          recipientForm={phase === "ready" ? (
+            <RecipientForm compact isActive recipient={recipient} save={{ status: "idle" }}
+              onRecipientChange={setRecipient} onContinue={() => setIsConfirming(true)} />
+          ) : undefined}
+          onSelectFile={(selected) => void simulateSelection(selected)}
+          onContinue={() => { if (phase === "error") void simulateSelection(file) }}
+        />
+      )}
+    </EntryCard>
+    {phase !== "empty" ? (
+      <EntryGuide data-guide-position="below">
+        <HowItWorks price={QUOTE} />
+      </EntryGuide>
+    ) : null}
+  </EntryMotion>
+}
+
 function Deck({
   initialStep,
   hasDocument,
@@ -364,7 +437,7 @@ function Deck({
   }
 
   return (
-    <>
+    <EntryMotion>
       <FlowCard
         step={1}
         activeStep={activeStep}
@@ -373,6 +446,7 @@ function Deck({
         icon={<FileText className="size-4" />}
         onOpen={setActiveStep}
         locked={locked || isSending || isPreviewSending || isPreviewDelivery}
+        growWithContent
       >
         <DocumentStep
           document={hasDocument ? DOCUMENT : null}
@@ -380,8 +454,10 @@ function Deck({
           storedDocument={hasDocument ? DOCUMENT : null}
           selection={{ status: "empty" }}
           upload={{ status: "idle" }}
-          maxFileBytes={10 * 1024 * 1024}
-          maxPages={10}
+          maxFileBytes={marketConfig.fax.maxFileBytes}
+          maxPages={marketConfig.fax.maxPages}
+          previewPdfUrl={PREVIEW_PDF_URL}
+          howItWorks={!hasDocument ? <HowItWorks price={QUOTE} inline /> : undefined}
           onSelectFile={() => {}}
           onContinue={() => setActiveStep(2)}
         />
@@ -488,6 +564,6 @@ function Deck({
           />
         )}
       </FlowCard>
-    </>
+    </EntryMotion>
   )
 }

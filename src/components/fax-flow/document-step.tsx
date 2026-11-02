@@ -1,4 +1,5 @@
-import type { DragEvent } from "react"
+import { useId, useState, type DragEvent, type ReactNode } from "react"
+import { AnimatePresence, motion } from "motion/react"
 import {
   ArrowLeft,
   CircleAlert,
@@ -8,6 +9,8 @@ import {
 } from "lucide-react"
 
 import { CardHeading } from "@/components/fax-flow/flow-card"
+import { ENTRY_LAYOUT_TRANSITION, EntryGuide } from "@/components/fax-flow/entry-motion"
+import { DocumentSummary, formatFileSize } from "@/components/fax-flow/document-summary"
 import type { DocumentSelectionState } from "@/components/fax-flow/use-document-selection"
 import type { DocumentUploadState } from "@/components/fax-flow/use-document-upload"
 import { Button } from "@/components/ui/button"
@@ -31,6 +34,11 @@ type DocumentStepProps = {
   maxPages: number
   onSelectFile: (file: File | null) => void
   onContinue: () => void
+  previewPdfUrl?: string
+  howItWorks?: ReactNode
+  recipientForm?: ReactNode
+  isRestoring?: boolean
+  isLocked?: boolean
 }
 
 export function DocumentStep({
@@ -43,11 +51,18 @@ export function DocumentStep({
   maxPages,
   onSelectFile,
   onContinue,
+  previewPdfUrl,
+  howItWorks,
+  recipientForm,
+  isRestoring = false,
+  isLocked = false,
 }: DocumentStepProps) {
-  const hasStoredDocument = file === null && storedDocument !== null
-  const isValid =
-    document?.status !== DOCUMENT_STATUS.failed &&
-    (selection.status === "valid" || hasStoredDocument)
+  const inputId = useId()
+  const statusId = useId()
+  const [isDragging, setIsDragging] = useState(false)
+  const readyDocument = document?.status === DOCUMENT_STATUS.ready
+    ? document
+    : storedDocument
   const isUploading = upload.status === "uploading"
   const isProcessing = document?.status === DOCUMENT_STATUS.processing
   const isBusy = isUploading || isProcessing
@@ -57,10 +72,16 @@ export function DocumentStep({
     document?.status === DOCUMENT_STATUS.failed
   const displayedName =
     file?.name ?? document?.originalName ?? storedDocument?.originalName
+  const hasDocumentDetails = Boolean(displayedName) || isBusy || hasError
+  const isReady = readyDocument !== null && !isBusy && !hasError
+  const isSelectionDisabled = isBusy || isRestoring || isLocked
+  const canRetry = file !== null && selection.status === "valid" &&
+    (upload.status === "error" ||
+      (document?.status === DOCUMENT_STATUS.failed && document.error === "PROCESSING_FAILED"))
   const statusMessage = getDocumentStatusMessage(
     selection,
     upload,
-    hasStoredDocument ? storedDocument : null,
+    readyDocument,
     document,
     maxFileBytes,
     maxPages
@@ -68,80 +89,151 @@ export function DocumentStep({
 
   function handleFileDrop(event: DragEvent<HTMLLabelElement>) {
     event.preventDefault()
-    onSelectFile(event.dataTransfer.files.item(0))
+    setIsDragging(false)
+    if (!isSelectionDisabled) onSelectFile(event.dataTransfer.files.item(0))
   }
 
   return (
     <>
-      <CardHeading
-        title="בחירת המסמך"
-        description="בחרו מסמך או תמונה לשליחה."
-      />
-      <CardContent className="flex min-h-0 flex-1 flex-col gap-5 p-7">
+      <motion.div layout="position">
+        <CardHeading
+          title={isReady ? "המסמך ומספר הפקס" : "בחירת המסמך"}
+          description={isRestoring ? "משחזרים את פרטי השליחה…" : isReady ? "המסמך מוכן. הזינו את מספר הפקס של הנמען." : "המסמך יעלה אוטומטית לאחר הבחירה."}
+        />
+      </motion.div>
+      <CardContent className="flex min-h-0 flex-1 flex-col gap-4 p-5 sm:p-7">
         <input
-          id="fax-document"
+          id={inputId}
           type="file"
-          disabled={isBusy}
+          disabled={isSelectionDisabled}
           className="peer sr-only"
+          aria-label="בחירת מסמך או תמונה לשליחה"
+          aria-describedby={hasDocumentDetails ? statusId : undefined}
           onChange={(event) => {
-            onSelectFile(event.currentTarget.files?.item(0) ?? null)
+            const selectedFile = event.currentTarget.files?.item(0)
+            // Allow choosing the same file again after a validation failure.
+            event.currentTarget.value = ""
+            if (selectedFile && !isSelectionDisabled) onSelectFile(selectedFile)
           }}
         />
-        <label
-          htmlFor="fax-document"
-          onDragOver={(event) => event.preventDefault()}
-          onDrop={handleFileDrop}
-          className={cn(
-            "group flex min-h-0 flex-1 cursor-pointer flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-input bg-muted/65 p-6 text-center transition-colors",
-            "hover:border-brand/60 hover:bg-brand-subtle/60 peer-focus-visible:border-ring peer-focus-visible:ring-3 peer-focus-visible:ring-ring/40",
-            isValid && "border-success/45 bg-success-subtle/45",
-            hasError && "border-destructive/45 bg-destructive/5",
-            isBusy && "pointer-events-none cursor-wait"
-          )}
+        {/* Real grid positions change; Motion measures the old/new bounds and
+            animates between them, including the stacked mobile layout. */}
+        <motion.div
+          layout
+          dir="rtl"
+          data-entry-layout={isReady ? "recipient" : hasDocumentDetails ? "processing" : "intro"}
+          className="relative grid flex-1 gap-4 peer-focus-visible:[&_[data-file-trigger]]:ring-3 peer-focus-visible:[&_[data-file-trigger]]:ring-ring/40 md:grid-cols-2"
         >
-          <span
+          {!hasDocumentDetails && howItWorks ? (
+            <EntryGuide inline data-guide-position="inside">
+              {howItWorks}
+            </EntryGuide>
+          ) : null}
+          <AnimatePresence initial={false} mode="popLayout">
+          {!isReady ? <motion.label
+            key="upload"
+            layout="position"
+            initial={false}
+            animate={{ opacity: isSelectionDisabled ? 0.6 : 1 }}
+            exit={{ opacity: 0, y: -12, transition: { duration: 0.18 } }}
+            data-file-trigger
+            htmlFor={inputId}
+            onDragOver={(event) => {
+              event.preventDefault()
+              event.dataTransfer.dropEffect = isSelectionDisabled ? "none" : "copy"
+              if (!isSelectionDisabled) setIsDragging(true)
+            }}
+            onDragLeave={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsDragging(false)
+            }}
+            onDrop={handleFileDrop}
+            aria-disabled={isSelectionDisabled}
             className={cn(
-              "flex size-16 items-center justify-center rounded-2xl border border-border bg-card text-brand shadow-sm transition-transform group-hover:-translate-y-0.5",
-              isValid && "text-success",
-              hasError && "text-destructive"
+              "group relative z-10 flex min-h-48 min-w-0 cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-input bg-muted/40 p-5 text-center transition-colors hover:border-brand/60 hover:bg-brand-subtle/40 md:row-start-1",
+              hasDocumentDetails ? "md:col-start-1" : "md:col-start-2",
+              isDragging && "border-brand bg-brand-subtle/60",
+              isSelectionDisabled && "cursor-wait"
             )}
           >
-            {isBusy ? (
-              <Spinner className="size-7" />
-            ) : hasError ? (
-              <CircleAlert className="size-7" />
-            ) : displayedName ? (
-              <FileText className="size-7" />
-            ) : (
-              <Upload className="size-7" />
-            )}
-          </span>
-          <span className="flex max-w-full flex-col gap-1">
-            <span
-              dir={displayedName ? "ltr" : undefined}
-              title={displayedName}
-              data-clarity-mask={displayedName ? "true" : undefined}
-              className="max-w-xl truncate text-base font-semibold"
-            >
-              {displayedName ?? "לחצו כדי לבחור מסמך או תמונה"}
+            <span className="flex size-12 items-center justify-center rounded-xl border border-border bg-card text-brand shadow-sm">
+              <Upload aria-hidden="true" className="size-6" />
             </span>
-            {statusMessage ? (
-              <span
-                aria-live="polite"
-                className={cn(
-                  "text-sm text-muted-foreground",
-                  hasError && "text-destructive"
-                )}
-              >
-                {statusMessage}
+            <span className="flex flex-col gap-1">
+              <span className="text-sm font-semibold">
+                {displayedName ? "בחירת מסמך אחר" : "בחירת מסמך או תמונה"}
               </span>
-            ) : null}
-          </span>
-          <span className="font-mono text-[0.7rem] tracking-wide text-muted-foreground">
-            עד {maxPages} עמודים · עד {formatMegabytes(maxFileBytes)}MB
-          </span>
-        </label>
-        <p className="text-center text-sm text-muted-foreground">
+              <span className="text-xs text-muted-foreground">או גררו לכאן קובץ מהמחשב</span>
+            </span>
+            <span className="text-xs text-muted-foreground">
+              עד {maxPages} עמודים · עד <bdi dir="ltr">{formatMegabytes(maxFileBytes)}MB</bdi>
+            </span>
+          </motion.label> : null}
+          </AnimatePresence>
+          <AnimatePresence initial={false} mode="popLayout">
+          {hasDocumentDetails ? <motion.div
+            key="document"
+            layout="position"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12, transition: { duration: 0.18 } }}
+            data-document-details
+            className={cn(
+              "relative z-20 flex min-w-0 flex-col justify-center md:row-start-1",
+              isReady ? "md:col-start-1" : "md:col-start-2"
+            )}
+          >
+            <div aria-busy={isBusy} className="flex h-full min-w-0 flex-col justify-center gap-4 rounded-xl bg-muted/25 p-4 sm:p-5">
+              {hasDocumentDetails ? <>
+                {isReady && readyDocument ? (
+                  <DocumentSummary document={readyDocument} previewPdfUrl={previewPdfUrl} />
+                ) : displayedName ? (
+                  <div className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card p-3">
+                    <FileText aria-hidden="true" className="size-6 shrink-0 text-brand" />
+                    <div className="min-w-0 flex-1">
+                      <p dir="auto" title={displayedName} data-clarity-mask="true" className="truncate text-sm font-medium">{displayedName}</p>
+                      <p className="mt-1 text-xs text-muted-foreground"><bdi dir="ltr">{formatFileSize(file?.size ?? document?.sizeBytes ?? 0)}</bdi></p>
+                    </div>
+                    {isBusy ? <Spinner className="size-4 shrink-0 text-brand" /> : hasError ? <CircleAlert aria-hidden="true" className="size-4 shrink-0 text-destructive" /> : null}
+                  </div>
+                ) : null}
+                <p id={statusId} role={hasError ? "alert" : "status"} className={cn("text-center text-sm leading-relaxed text-muted-foreground", hasError && "text-destructive")}>
+                  {statusMessage}
+                  {isBusy ? <span className="mt-1 block text-xs">בסיום תוכלו להזין כאן את מספר הפקס.</span> : null}
+                </p>
+                {canRetry && !isBusy ? <Button type="button" variant="outline" onClick={onContinue} className="self-center">נסו שוב</Button> : null}
+                {isReady ? (
+                  <label
+                    data-file-trigger
+                    htmlFor={inputId}
+                    aria-disabled={isSelectionDisabled}
+                    className={cn("inline-flex cursor-pointer items-center justify-center gap-1.5 self-center rounded-sm text-xs text-muted-foreground underline decoration-border underline-offset-4 hover:text-brand", isSelectionDisabled && "pointer-events-none opacity-50")}
+                  >
+                    <Upload aria-hidden="true" className="size-3.5" />
+                    החלפת מסמך
+                  </label>
+                ) : null}
+              </> : null}
+            </div>
+          </motion.div> : null}
+          </AnimatePresence>
+          <AnimatePresence initial={false} mode="popLayout">
+          {isReady && recipientForm ? (
+            <motion.div
+              key="recipient"
+              layout="position"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12, transition: { duration: 0.18 } }}
+              transition={{ ...ENTRY_LAYOUT_TRANSITION, opacity: { duration: 0.3, delay: 0.15 } }}
+              data-recipient-panel
+              className="relative flex min-w-0 rounded-xl border border-border p-4 sm:p-5 md:col-start-2 md:row-start-1"
+            >
+              {recipientForm}
+            </motion.div>
+          ) : null}
+          </AnimatePresence>
+        </motion.div>
+        {!isReady ? <motion.p layout="position" className="text-center text-sm text-muted-foreground">
           צריכים לאחד תמונות או לסדר עמודים?{" "}
           <a
             href="https://simplepdf.com/editor"
@@ -152,33 +244,18 @@ export function DocumentStep({
             הכינו את המסמך ב־<bdi dir="ltr">SimplePDF</bdi>
             <ExternalLink aria-hidden="true" className="size-3.5" />
           </a>
-        </p>
-        <div className="flex justify-end">
+        </motion.p> : null}
+        {isReady && !recipientForm ? <div className="flex justify-end">
           <Button
             type="button"
             size="lg"
-            disabled={!isValid || isBusy}
             onClick={onContinue}
             className="min-w-32"
           >
-            {isUploading ? (
-              <>
-                <Spinner data-icon="inline-start" />
-                מעלים…
-              </>
-            ) : isProcessing ? (
-              <>
-                <Spinner data-icon="inline-start" />
-                מעבדים…
-              </>
-            ) : (
-              <>
-                המשך
-                <ArrowLeft data-icon="inline-end" />
-              </>
-            )}
+            המשך
+            <ArrowLeft data-icon="inline-end" />
           </Button>
-        </div>
+        </div> : null}
       </CardContent>
     </>
   )
@@ -217,14 +294,14 @@ function getDocumentStatusMessage(
   }
 
   if (storedDocument) {
-    return `${formatPageCount(storedDocument.pageCount)} · המסמך השמור מוכן`
+    return "המסמך מוכן לשליחה."
   }
 
   if (selection.status === "valid") {
-    return null
+    return "המסמך נבחר."
   }
 
-  return "או גררו לכאן קובץ מהמחשב"
+  return "לאחר ההעלאה נציג את מספר העמודים ותצוגה מקדימה."
 }
 
 function getDocumentErrorMessage(
@@ -250,10 +327,6 @@ function getDocumentErrorMessage(
     case "PROCESSING_FAILED":
       return "לא הצלחנו להכין את המסמך. נסו שוב."
   }
-}
-
-function formatPageCount(pageCount: number): string {
-  return pageCount === 1 ? "עמוד אחד" : `${pageCount} עמודים`
 }
 
 function formatMegabytes(bytes: number): string {

@@ -1,3 +1,6 @@
+"use client"
+
+import { useId } from "react"
 import { CircleHelp } from "lucide-react"
 
 import {
@@ -7,21 +10,34 @@ import {
 } from "@/components/ui/alert"
 import { SupportedFormatsPopover } from "@/components/supported-formats-popover"
 import { formatFaxQuote } from "@/lib/format-fax-quote"
+import { cn } from "@/lib/utils"
 import type { FaxSessionQuote } from "@/shared/session/fax-session.types"
 
-export function HowItWorks({ price }: { price: FaxSessionQuote }) {
+export function HowItWorks({
+  price,
+  inline = false,
+  anchorId,
+}: {
+  price: FaxSessionQuote
+  inline?: boolean
+  anchorId?: string
+}) {
+  const headingId = useId()
   return (
     <section
-      id="pricing"
-      aria-labelledby="how-it-works-title"
-      className="mx-auto w-full max-w-6xl scroll-mt-8"
+      id={anchorId}
+      aria-labelledby={headingId}
+      className={cn("mx-auto w-full max-w-6xl scroll-mt-8", inline && "flex h-full")}
     >
       <Alert
         role="note"
-        className="border-border/70 bg-card/65 px-4 py-3 sm:px-5"
+        className={cn(
+          "border-border/70 bg-card/65 px-4 py-3 sm:px-5",
+          inline && "content-center rounded-xl border-0 bg-muted/30 p-5 sm:p-6"
+        )}
       >
         <CircleHelp className="text-brand" aria-hidden="true" />
-        <AlertTitle id="how-it-works-title">איך זה עובד?</AlertTitle>
+        <AlertTitle id={headingId}>איך זה עובד?</AlertTitle>
         <AlertDescription className="leading-relaxed">
           מעלים מסמך, מזינים מספר פקס בישראל ושולחים. עוקבים אחר מצב השליחה
           בזמן אמת, ומשלמים {formatFaxQuote(price)} רק לאחר אישור המסירה,

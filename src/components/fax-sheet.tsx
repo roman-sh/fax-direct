@@ -1,19 +1,16 @@
 "use client"
 
-import { useEffect, useState, type ReactNode } from "react"
-import { CircleAlert, FileText, Phone, Send } from "lucide-react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import { CircleAlert } from "lucide-react"
 
 import { DocumentStep } from "@/components/fax-flow/document-step"
+import { EntryCard, EntryGuide, EntryMotion } from "@/components/fax-flow/entry-motion"
 import { FaxDeliveryStatusStep } from "@/components/fax-flow/fax-delivery-status-step"
 import type { FaxUiLocale } from "@/components/fax-flow/fax-status-messages"
-import {
-  FLOW_STACK_CLASS,
-  FlowCard,
-  type FaxStep,
-} from "@/components/fax-flow/flow-card"
+import type { FaxStep } from "@/components/fax-flow/flow-card"
 import { PaymentStep } from "@/components/fax-flow/payment-step"
 import { PaymentCheckout } from "@/components/fax-flow/payment-checkout"
-import { RecipientStep } from "@/components/fax-flow/recipient-step"
+import { RecipientForm } from "@/components/fax-flow/recipient-step"
 import { SendFirstStep } from "@/components/fax-flow/send-first-step"
 import { useDocumentSelection } from "@/components/fax-flow/use-document-selection"
 import { useDocumentUpload } from "@/components/fax-flow/use-document-upload"
@@ -21,21 +18,22 @@ import { useFaxRetry } from "@/components/fax-flow/use-fax-retry"
 import { useFaxSend } from "@/components/fax-flow/use-fax-send"
 import { useFaxSession } from "@/components/fax-flow/use-fax-session"
 import { useRecipientSave } from "@/components/fax-flow/use-recipient-save"
+import { HowItWorks } from "@/components/how-it-works"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { Spinner } from "@/components/ui/spinner"
-import { formatFaxQuote } from "@/lib/format-fax-quote"
+import { validateIsraeliFaxNumber } from "@/shared/phone/validate-israeli-fax-number"
 import {
   DOCUMENT_STATUS,
   FAX_STATUS,
   PAYMENT_STATUS,
 } from "@/shared/session/fax-session-status"
-import type { FaxSessionData } from "@/shared/session/fax-session.types"
+import type { FaxSessionData, FaxSessionQuote } from "@/shared/session/fax-session.types"
 
 type FaxSheetProps = {
   locale: FaxUiLocale
   maxFileBytes: number
   maxPages: number
+  price: FaxSessionQuote
 }
 
 /** Restores the browser session before mounting the interactive fax flow. */
@@ -61,22 +59,40 @@ export function FaxSheet(props: FaxSheetProps) {
 
   if (faxSession.state.status === "loading") {
     return (
-      <SessionStateCard>
-        <Spinner className="size-7 text-brand" />
-        <span>משחזרים את פרטי השליחה…</span>
-      </SessionStateCard>
+      <EntryMotion>
+      <section className="w-full max-w-6xl" aria-label="טעינת תהליך שליחת פקס">
+        <EntryCard layout className="min-h-[27rem] gap-0 py-0 shadow-xl shadow-foreground/5">
+          <DocumentStep
+            document={null}
+            storedDocument={null}
+            file={null}
+            selection={{ status: "empty" }}
+            upload={{ status: "idle" }}
+            maxFileBytes={props.maxFileBytes}
+            maxPages={props.maxPages}
+            howItWorks={<HowItWorks price={props.price} inline anchorId="pricing" />}
+            isRestoring
+            onSelectFile={() => {}}
+            onContinue={() => {}}
+          />
+        </EntryCard>
+      </section>
+      </EntryMotion>
     )
   }
 
   if (faxSession.state.status === "error") {
     return (
-      <SessionStateCard>
-        <CircleAlert className="size-7 text-destructive" />
-        <span>{faxSession.state.message}</span>
-        <Button type="button" onClick={() => void faxSession.load()}>
-          נסו שוב
-        </Button>
-      </SessionStateCard>
+      <div className="flex w-full max-w-6xl flex-col gap-4">
+        <SessionStateCard>
+          <CircleAlert className="size-7 text-destructive" />
+          <span>{faxSession.state.message}</span>
+          <Button type="button" onClick={() => void faxSession.load()}>
+            נסו שוב
+          </Button>
+        </SessionStateCard>
+        <HowItWorks price={props.price} anchorId="pricing" />
+      </div>
     )
   }
 
@@ -99,6 +115,7 @@ function HydratedFaxFlow({
   locale,
   maxFileBytes,
   maxPages,
+  price,
   session,
   onSessionChange,
   onDocumentUploaded,
@@ -113,6 +130,8 @@ function HydratedFaxFlow({
   isStartingNewFax: boolean
   onStartNewFax: () => void
 }) {
+  // Document and recipient are phases of the same mounted card. Only the
+  // explicit Continue action replaces it with confirmation/delivery (step 3).
   const [activeStep, setActiveStep] = useState<FaxStep>(() =>
     getRestoredStep(session)
   )
@@ -140,7 +159,13 @@ function HydratedFaxFlow({
     isDeliveryPhase &&
     !isAwaitingResend &&
     session.fax?.status !== FAX_STATUS.FAILED
-  const [isAwaitingDocument, setIsAwaitingDocument] = useState(false)
+  const [isAwaitingDocument, setIsAwaitingDocument] = useState(
+    session.document?.status === DOCUMENT_STATUS.processing
+  )
+  // Covers the gap before React commits state, including two drops in one tick.
+  // Keep replacement locked through server-side preparation as well as upload.
+  const documentRequestPending = useRef(false)
+  const recipientRequestPending = useRef(false)
   const [hasUnsubmittedDocument, setHasUnsubmittedDocument] = useState(false)
   // Selecting a replacement invalidates all document-derived UI immediately.
   // The saved session remains untouched until the server accepts the upload.
@@ -177,11 +202,13 @@ function HydratedFaxFlow({
 
     switch (displayedDocument?.status) {
       case DOCUMENT_STATUS.ready:
+        documentRequestPending.current = false
         setIsAwaitingDocument(false)
         setActiveStep(2)
         break
 
       case DOCUMENT_STATUS.failed:
+        documentRequestPending.current = false
         setIsAwaitingDocument(false)
         break
     }
@@ -194,20 +221,31 @@ function HydratedFaxFlow({
     session.recipient?.displayValue ??
     (recipient.trim() || "מספר הנמען")
   const pageCount = readyDocument?.pageCount ?? null
+  const hasStarted = file !== null || session.document !== null || activeStep === 3
 
   function handleFileSelection(nextFile: File | null) {
-    if (isDeliveryLocked || isSubmitting) {
+    if (
+      !nextFile ||
+      isDeliveryLocked ||
+      isSubmitting ||
+      recipientRequestPending.current ||
+      documentRequestPending.current ||
+      displayedDocument?.status === DOCUMENT_STATUS.processing
+    ) {
       return
     }
 
     setActiveStep(1)
     setIsAwaitingDocument(false)
-    setHasUnsubmittedDocument(nextFile !== null)
+    setHasUnsubmittedDocument(true)
     documentUpload.reset()
-    selectFile(nextFile)
+    if (selectFile(nextFile)) {
+      void uploadDocument(nextFile)
+    }
   }
 
   function handleOpenStep(step: FaxStep) {
+    if (recipientRequestPending.current) return
     if ((isDeliveryLocked || isSubmitting) && step !== 3) {
       return
     }
@@ -224,7 +262,7 @@ function HydratedFaxFlow({
   }
 
   async function handleDocumentContinue() {
-    if (isDeliveryLocked) {
+    if (isDeliveryLocked || isSubmitting || documentRequestPending.current) {
       return
     }
 
@@ -238,16 +276,23 @@ function HydratedFaxFlow({
 
     if (
       selection.status !== "valid" ||
-      documentUpload.state.status === "uploading"
+      documentUpload.state.status === "uploading" ||
+      displayedDocument?.status === DOCUMENT_STATUS.processing
     ) {
       return
     }
 
+    await uploadDocument(file)
+  }
+
+  async function uploadDocument(selectedFile: File) {
+    documentRequestPending.current = true
     setHasUnsubmittedDocument(true)
     setIsAwaitingDocument(false)
-    const updatedSession = await documentUpload.upload(file)
+    const updatedSession = await documentUpload.upload(selectedFile)
 
     if (!updatedSession) {
+      documentRequestPending.current = false
       setIsAwaitingDocument(false)
       return
     }
@@ -257,39 +302,49 @@ function HydratedFaxFlow({
     onDocumentUploaded(updatedSession)
 
     if (updatedSession.document?.status === DOCUMENT_STATUS.ready) {
+      documentRequestPending.current = false
       setIsAwaitingDocument(false)
       setActiveStep(2)
-    } else {
+    } else if (updatedSession.document?.status === DOCUMENT_STATUS.processing) {
       setIsAwaitingDocument(true)
+    } else {
+      documentRequestPending.current = false
     }
   }
 
   function handleRecipientChange(nextRecipient: string) {
+    if (recipientRequestPending.current) return
     recipientSave.reset()
     setRecipient(nextRecipient)
   }
 
   async function handleRecipientContinue() {
-    if (!readyDocument) {
+    if (!readyDocument || isSubmitting || recipientRequestPending.current) {
       return
     }
+    const validation = validateIsraeliFaxNumber(recipient)
+    if (!validation.ok) return
 
     // Passing through this card is not an edit. Saving an unchanged number
     // would retire a failed delivery that the customer has not answered,
     // discarding the failure they came back to read.
     if (
       session.recipient &&
-      recipient.trim() === session.recipient.displayValue
+      validation.normalized === session.recipient.e164
     ) {
       setActiveStep(3)
       return
     }
 
-    const updatedSession = await recipientSave.save(recipient)
-
-    if (updatedSession) {
-      onSessionChange(updatedSession)
-      setActiveStep(3)
+    recipientRequestPending.current = true
+    try {
+      const updatedSession = await recipientSave.save(recipient)
+      if (updatedSession) {
+        onSessionChange(updatedSession)
+        setActiveStep(3)
+      }
+    } finally {
+      recipientRequestPending.current = false
     }
   }
 
@@ -322,20 +377,14 @@ function HydratedFaxFlow({
   }
 
   return (
+    <EntryMotion>
     <section
-      className="w-full max-w-6xl"
+      className="flex w-full max-w-6xl flex-col gap-4"
       aria-label="תצוגת תהליך שליחת פקס"
+      data-fax-step={activeStep}
     >
-      <div className={FLOW_STACK_CLASS}>
-        <FlowCard
-          step={1}
-          activeStep={activeStep}
-          title="המסמך לשליחה"
-          summary={fileSummary}
-          icon={<FileText className="size-4" />}
-          onOpen={handleOpenStep}
-          locked={isDeliveryLocked || isSubmitting}
-        >
+      <EntryCard layout className="min-h-[27rem] gap-0 py-0 shadow-xl shadow-foreground/5">
+        {activeStep !== 3 ? (
           <DocumentStep
             document={displayedDocument}
             file={file}
@@ -346,50 +395,20 @@ function HydratedFaxFlow({
             maxPages={maxPages}
             onSelectFile={handleFileSelection}
             onContinue={handleDocumentContinue}
+            howItWorks={!hasStarted ? <HowItWorks price={price} inline anchorId="pricing" /> : undefined}
+            isLocked={isSubmitting || recipientSave.state.status === "saving"}
+            recipientForm={readyDocument ? (
+              <RecipientForm
+                compact
+                isActive={!isDeliveryLocked}
+                recipient={recipient}
+                save={recipientSave.state}
+                onRecipientChange={handleRecipientChange}
+                onContinue={() => void handleRecipientContinue()}
+              />
+            ) : undefined}
           />
-        </FlowCard>
-
-        <FlowCard
-          step={2}
-          activeStep={activeStep}
-          title="מספר הפקס"
-          summary={recipientSummary}
-          icon={<Phone className="size-4" />}
-          onOpen={handleOpenStep}
-          locked={isDeliveryLocked || isSubmitting}
-        >
-          <RecipientStep
-            isActive={activeStep === 2}
-            recipient={recipient}
-            save={recipientSave.state}
-            onRecipientChange={handleRecipientChange}
-            onBack={() => handleOpenStep(1)}
-            onContinue={handleRecipientContinue}
-          />
-        </FlowCard>
-
-        <FlowCard
-          step={3}
-          activeStep={activeStep}
-          growWithContent={!isDeliveryPhase || isAwaitingResend}
-          title={
-            isDeliveryPhase && !isAwaitingResend
-              ? "סטטוס השליחה"
-              : isAwaitingResend
-                ? "שליחה חוזרת"
-                : "אישור ושליחה"
-          }
-          summary={
-            isDeliveryPhase && !isAwaitingResend
-              ? "סטטוס השליחה"
-              : isAwaitingResend
-                ? "מוכן לשליחה"
-                : formatFaxQuote(quote)
-          }
-          icon={<Send className="size-4" />}
-          onOpen={handleOpenStep}
-        >
-          {isDeliveryPhase && !isAwaitingResend ? (
+        ) : isDeliveryPhase && !isAwaitingResend ? (
             <FaxDeliveryStatusStep
               fax={session.fax}
               fileSummary={readyDocument?.originalName ?? fileSummary}
@@ -441,10 +460,15 @@ function HydratedFaxFlow({
               onBack={() => handleOpenStep(2)}
               onSend={() => void handleFaxSend()}
             />
-          )}
-        </FlowCard>
-      </div>
+        )}
+      </EntryCard>
+      {hasStarted ? (
+        <EntryGuide data-guide-position="below">
+          <HowItWorks price={price} anchorId="pricing" />
+        </EntryGuide>
+      ) : null}
     </section>
+    </EntryMotion>
   )
 }
 
@@ -472,9 +496,7 @@ function SessionStateCard({ children }: { children: ReactNode }) {
       className="w-full max-w-6xl"
       aria-label="טעינת תהליך שליחת פקס"
     >
-      {/* Matching the stack's height keeps the page from resettling under the
-          reader the moment the session arrives. */}
-      <Card className="flex h-[37.5rem] items-center justify-center gap-4 text-muted-foreground min-[499px]:h-[31rem] lg:h-[27rem]">
+      <Card className="flex min-h-[27rem] items-center justify-center gap-4 p-7 text-muted-foreground">
         {children}
       </Card>
     </section>

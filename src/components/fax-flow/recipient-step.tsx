@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { ArrowLeft, ArrowRight, Phone } from "lucide-react"
 
 import { CardHeading } from "@/components/fax-flow/flow-card"
@@ -18,19 +18,45 @@ type RecipientStepProps = {
   isActive: boolean
   recipient: string
   save: RecipientSaveState
+  documentSummary?: ReactNode
   onRecipientChange: (recipient: string) => void
   onBack: () => void
   onContinue: () => void
 }
 
 export function RecipientStep({
+  documentSummary,
+  ...props
+}: RecipientStepProps) {
+  return (
+    <>
+      <CardHeading
+        title="מספר הפקס של הנמען"
+        description="הזינו מספר בישראל, כולל קידומת."
+      />
+      <CardContent className="flex min-h-0 flex-1 flex-col gap-4 p-7">
+        {documentSummary}
+        <RecipientForm {...props} />
+      </CardContent>
+    </>
+  )
+}
+
+/** The same validated input, usable inside the combined document card. */
+export function RecipientForm({
   isActive,
   recipient,
   save,
   onRecipientChange,
   onBack,
   onContinue,
-}: RecipientStepProps) {
+  compact = false,
+}: Omit<RecipientStepProps, "documentSummary" | "onBack"> & {
+  onBack?: () => void
+  compact?: boolean
+}) {
+  const inputId = useId()
+  const helpId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const [touched, setTouched] = useState(false)
   const validation = validateIsraeliFaxNumber(recipient)
@@ -44,21 +70,25 @@ export function RecipientStep({
 
   useEffect(() => {
     if (isActive && !isSaving) {
-      inputRef.current?.focus()
+      inputRef.current?.focus({ preventScroll: true })
     }
   }, [isActive, isSaving])
 
   return (
-    <>
-      <CardHeading
-        title="מספר הפקס של הנמען"
-        description="הזינו מספר בישראל, כולל קידומת."
-      />
-      <CardContent className="flex min-h-0 flex-1 flex-col p-7">
+    <form
+      className="flex min-h-0 flex-1 flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault()
+        setTouched(true)
+        if (validation.ok && !isSaving) onContinue()
+      }}
+    >
         <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-3">
+          {compact ? <label htmlFor={inputId} className="text-base font-semibold">מספר הפקס של הנמען</label> : null}
           <div
             className={cn(
               "flex h-14 items-center gap-3 rounded-xl border border-input bg-card px-4 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/40",
+              compact && "h-12",
               error &&
                 "border-destructive/60 focus-within:border-destructive focus-within:ring-destructive/20"
             )}
@@ -69,7 +99,7 @@ export function RecipientStep({
             />
             <Input
               ref={inputRef}
-              id="recipient-fax"
+              id={inputId}
               name="recipient"
               type="tel"
               inputMode="tel"
@@ -77,7 +107,8 @@ export function RecipientStep({
               disabled={isSaving}
               dir="ltr"
               placeholder="03-1234567"
-              aria-describedby="recipient-fax-help"
+              aria-label="מספר הפקס של הנמען"
+              aria-describedby={helpId}
               aria-invalid={error ? true : undefined}
               value={recipient}
               onChange={(event) => {
@@ -88,19 +119,19 @@ export function RecipientStep({
             />
           </div>
           <p
-            id="recipient-fax-help"
+            id={helpId}
             aria-live="polite"
             className={cn(
               "text-xs leading-relaxed text-muted-foreground",
               error && "text-destructive"
             )}
           >
-            {error ?? "אפשר להזין גם מספר ישראלי בפורמט בינלאומי."}
+            {error ?? (compact ? "מספר בישראל, כולל קידומת." : "אפשר להזין גם מספר ישראלי בפורמט בינלאומי.")}
           </p>
         </div>
 
-        <div className="flex items-center justify-between gap-3">
-          <Button
+        <div className={cn("flex items-center gap-3", onBack ? "justify-between" : "justify-end")}>
+          {onBack ? <Button
             type="button"
             variant="ghost"
             size="lg"
@@ -109,12 +140,12 @@ export function RecipientStep({
           >
             <ArrowRight data-icon="inline-start" />
             חזרה
-          </Button>
+          </Button> : null}
           <Button
-            type="button"
+            type="submit"
             size="lg"
             disabled={!validation.ok || isSaving}
-            onClick={onContinue}
+            aria-busy={isSaving}
             className="min-w-32"
           >
             {isSaving ? (
@@ -127,8 +158,7 @@ export function RecipientStep({
             )}
           </Button>
         </div>
-      </CardContent>
-    </>
+    </form>
   )
 }
 
