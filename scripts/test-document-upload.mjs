@@ -12,7 +12,7 @@ import { renderToString } from "react-dom/server"
 
 const root = path.resolve(import.meta.dirname, "..")
 const entry = path.join(root, "src/components/fax-sheet.tsx")
-const names = ["CircleAlert", "CreditCard", "Eye", "FileText", "Phone", "Pencil", "Send", "ArrowLeft", "ArrowRight", "ExternalLink", "Upload", "CardHeading", "ViewerDialog", "ViewerDialogHeader", "FaxDeliveryStatusStep", "PaymentCheckout", "HowItWorks", "PaymentMethodBadges", "Checkbox", "Label", "Button", "Card", "CardContent", "Input", "Spinner"]
+const names = ["CircleAlert", "CreditCard", "Eye", "FileText", "Phone", "Pencil", "Send", "ArrowLeft", "ArrowRight", "ExternalLink", "Upload", "CardHeading", "ViewerDialog", "ViewerDialogHeader", "FaxDeliveryStatusStep", "PaymentCheckout", "HowItWorks", "PaymentMethodBadges", "Checkbox", "Label", "Button", "Card", "CardContent", "Input", "Spinner", "LiquidWaveSpinner"]
 const result = await build({
   stdin: { contents: `${await readFile(entry, "utf8")}\nexport { HydratedFaxFlow, DocumentStep, RecipientForm, RecipientSummary, SendConfirmation, EntryMotion, EntryGuide }; export { DocumentSummary } from "@/components/fax-flow/document-summary"; export { DocumentPreview } from "@/components/fax-flow/document-preview"; export { SummaryAction } from "@/components/fax-flow/summary-action";`, resolveDir: path.dirname(entry), loader: "tsx" },
   bundle: true, write: false, format: "esm", platform: "node", jsx: "automatic",
@@ -261,7 +261,7 @@ test("ready local file exposes server page count and preview, with no re-upload"
   assert.ok(view.find("Button"))
 })
 
-test("initial guide is on the right, upload on the left; ready swaps details right and phone left", () => {
+test("mobile starts with upload before the guide; desktop keeps guide right and upload left", () => {
   function detailsPanel(node) {
     if (!node || typeof node !== "object") return null
     if (node.props?.["data-document-details"]) return node
@@ -274,6 +274,8 @@ test("initial guide is on the right, upload on the left; ready swaps details rig
   const view = mount(DocumentStep, { document: null, storedDocument: null, file: null, selection: { status: "empty" }, upload: { status: "idle" }, maxFileBytes: 1024, maxPages: 15, howItWorks: "Guide", onSelectFile() {}, onContinue() {} })
   assert.equal(detailsPanel(view.flush()), null)
   assert.ok(view.findWhere((node) => node.props?.["data-guide-position"] === "inside"))
+  const introMarkup = JSON.stringify(view.flush())
+  assert.ok(introMarkup.indexOf('"data-file-trigger":true') < introMarkup.indexOf('"data-guide-position":"inside"'), "mobile DOM/reading order starts with upload")
   assert.match(view.find("label").props.className, /md:col-start-2/)
   assert.equal(view.find("label").props.layout, true)
   assert.equal(view.find("label").key, "upload")
@@ -293,6 +295,29 @@ test("initial guide is on the right, upload on the left; ready swaps details rig
   assert.match(view.findWhere((node) => node.props?.["data-recipient-panel"]).props.className, /md:col-start-2/)
   assert.equal(view.find("Button"), null, "no extra document Continue button")
   assert.doesNotMatch(JSON.stringify(view.flush()), /translate-x-|transition-\[transform/)
+})
+
+test("wave loader covers upload and preparation, retains the real file/status, and stops on ready or error", () => {
+  const view = mount(DocumentStep, { document: null, storedDocument: null, file: null, selection: { status: "empty" }, upload: { status: "idle" }, maxFileBytes: 1024, maxPages: 15, onSelectFile() {}, onContinue() {} })
+  assert.equal(view.find("LiquidWaveSpinner"), null)
+  view.update({ file: sample(), selection: { status: "valid" }, upload: { status: "uploading" } })
+  const spinner = view.find("LiquidWaveSpinner")
+  assert.equal(spinner.props.size, "sm")
+  assert.equal(spinner.props.hideText, true)
+  assert.match(spinner.props.className, /text-brand/)
+  assert.match(JSON.stringify(view.flush()), /sample.pdf/)
+  assert.match(JSON.stringify(view.flush()), /מעלים ושומרים את המסמך/)
+  assert.equal(view.find("Spinner"), null, "no second busy spinner in the attachment row")
+  view.update({ document: processing, upload: { status: "idle" } })
+  assert.ok(view.find("LiquidWaveSpinner"))
+  assert.match(JSON.stringify(view.flush()), /בודקים ומכינים את המסמך/)
+  view.update({ document: ready })
+  assert.equal(view.find("LiquidWaveSpinner"), null)
+  view.update({ document: { ...metadata, status: "failed", error: "PROCESSING_FAILED" } })
+  assert.equal(view.find("LiquidWaveSpinner"), null)
+  assert.ok(view.find("CircleAlert"))
+  view.update({ document: null, upload: { status: "error", message: "offline" } })
+  assert.equal(view.find("LiquidWaveSpinner"), null)
 })
 
 test("the guide has a shared layout identity inside and below the card", () => {
@@ -730,7 +755,7 @@ test("real rendered phone input suppresses its invalid ring; real checkbox keeps
   // Exercise the actual shared Input/Checkbox classes and Base UI components,
   // not the UI stubs used by the coordinator tests above. No browser is used.
   const bundled = await build({
-    stdin: { contents: 'export { RecipientForm } from "@/components/fax-flow/recipient-step"; export { Checkbox } from "@/components/ui/checkbox";', resolveDir: root, loader: "tsx" },
+    stdin: { contents: 'export { RecipientForm } from "@/components/fax-flow/recipient-step"; export { Checkbox } from "@/components/ui/checkbox"; export { LiquidWaveSpinner } from "@/components/shadcn-space/spinner/spinner-10";', resolveDir: root, loader: "tsx" },
     bundle: true, write: false, packages: "external", platform: "node", format: "cjs", jsx: "automatic",
   })
   const module = { exports: {} }
@@ -755,6 +780,19 @@ test("real rendered phone input suppresses its invalid ring; real checkbox keeps
   assert.match(checkbox, /data-checked:text-foreground/)
   assert.doesNotMatch(checkbox, /data-checked:bg-primary|data-checked:text-primary-foreground|shadow-/)
   assert.match(checkbox, /data-slot="checkbox-indicator"/)
+
+  const waves = renderToString(React.createElement(React.Fragment, null,
+    React.createElement(module.exports.LiquidWaveSpinner, { size: "sm", hideText: true, className: "bg-transparent text-brand" }),
+    React.createElement(module.exports.LiquidWaveSpinner, { size: "sm", hideText: true, className: "bg-transparent text-brand" }),
+  ))
+  const clipIds = [...waves.matchAll(/<clipPath id="([^"]+)"/g)].map((match) => match[1])
+  assert.equal(clipIds.length, 2)
+  assert.notEqual(clipIds[0], clipIds[1], "separate preview spinners must not share SVG clipping IDs")
+  for (const id of clipIds) assert.ok(waves.includes(`url(#${id})`))
+  assert.match(waves, /viewBox="140 140 220 220"/)
+  assert.match(waves, /width="80" height="80"/)
+  assert.match(waves, /aria-hidden="true"/)
+  assert.doesNotMatch(waves, /Loading assets|Preparing animation|progressbar|aria-valuenow/)
 })
 
 test("replacement icon opens the existing picker without uploading or clearing anything", () => {

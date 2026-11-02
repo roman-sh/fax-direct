@@ -13,9 +13,9 @@ import { ENTRY_LAYOUT_TRANSITION, EntryGuide } from "@/components/fax-flow/entry
 import { DocumentSummary, formatFileSize } from "@/components/fax-flow/document-summary"
 import type { DocumentSelectionState } from "@/components/fax-flow/use-document-selection"
 import type { DocumentUploadState } from "@/components/fax-flow/use-document-upload"
+import { LiquidWaveSpinner } from "@/components/shadcn-space/spinner/spinner-10"
 import { Button } from "@/components/ui/button"
 import { CardContent } from "@/components/ui/card"
-import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import { DOCUMENT_STATUS } from "@/shared/session/fax-session-status"
 import type {
@@ -137,11 +137,6 @@ export function DocumentStep({
             (isReady || isPhoneSummary) && "md:grid-rows-[auto_1fr]"
           )}
         >
-          {!hasDocumentDetails && howItWorks ? (
-            <EntryGuide inline data-guide-position="inside">
-              {howItWorks}
-            </EntryGuide>
-          ) : null}
           <AnimatePresence initial={false} mode="popLayout">
           {!isReady ? <motion.label
             key="upload"
@@ -184,6 +179,11 @@ export function DocumentStep({
             </span>
           </motion.label> : null}
           </AnimatePresence>
+          {!hasDocumentDetails && howItWorks ? (
+            <EntryGuide inline data-guide-position="inside">
+              {howItWorks}
+            </EntryGuide>
+          ) : null}
           <AnimatePresence initial={false} mode="popLayout">
           {hasDocumentDetails ? <motion.div
             key="document"
@@ -199,6 +199,7 @@ export function DocumentStep({
           >
             <div aria-busy={isBusy} className={cn("flex min-w-0 flex-col justify-center gap-4", !isReady && "h-full rounded-xl bg-muted/25 p-4 sm:p-5")}>
               {hasDocumentDetails ? <>
+                {isBusy ? <LiquidWaveSpinner size="sm" hideText className="bg-transparent text-brand" /> : null}
                 {isReady && readyDocument ? (
                   <DocumentSummary document={readyDocument} previewPdfUrl={previewPdfUrl}
                     disabled={isSelectionDisabled}
@@ -210,7 +211,7 @@ export function DocumentStep({
                       <p dir="auto" title={displayedName} data-clarity-mask="true" className="truncate text-right text-sm font-medium">{displayedName}</p>
                       <p className="mt-1 text-xs text-muted-foreground"><bdi dir="ltr">{formatFileSize(file?.size ?? document?.sizeBytes ?? 0)}</bdi></p>
                     </div>
-                    {isBusy ? <Spinner className="size-4 shrink-0 text-brand" /> : hasError ? <CircleAlert aria-hidden="true" className="size-4 shrink-0 text-destructive" /> : null}
+                    {hasError ? <CircleAlert aria-hidden="true" className="size-4 shrink-0 text-destructive" /> : null}
                   </div>
                 ) : null}
                 <p id={statusId} role={hasError ? "alert" : "status"} className={cn("text-center text-sm leading-relaxed text-muted-foreground", hasError && "text-destructive", isReady && "sr-only")}>

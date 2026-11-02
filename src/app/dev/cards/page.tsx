@@ -96,7 +96,7 @@ export default function CardDeckPreview() {
     >
       <section id="document-upload" className="flex scroll-mt-6 flex-col gap-3">
         <h2 className="font-mono text-sm font-semibold">Immediate document upload</h2>
-        <p className="text-sm text-muted-foreground">Local simulation only. The guide starts on the right, upload on the left. Choosing a file moves the guide below; preparation then reveals the phone input in the same card. No file leaves this page.</p>
+        <p className="text-sm text-muted-foreground">Local simulation only. On desktop, the guide starts on the right and upload on the left; on mobile, upload comes first. Choosing a file reveals the wave loader and moves the guide below. No file leaves this page.</p>
         <UploadPreview />
       </section>
       <section id="liquid-metal-payment" className="flex scroll-mt-6 flex-col gap-3">
