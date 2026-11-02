@@ -1183,6 +1183,29 @@ test("delivery retains snapshot-driven progress, activity history, payment and c
   assert.ok(view.find("CardHeading").props.actions.props.onClick, "paid delivery offers New fax")
 })
 
+test("progress aligns only its left edge to the centered log and has square ends", () => {
+  const delivery = deliveryPreview({ status: "delivered", pagesSent: 2, pagesSubmitted: 2, error: null })
+  const progress = delivery.find("FaxPageProgress")
+  assert.equal(progress.props.alignLogLeft, true)
+  const rendered = mount(progress.type, progress.props)
+  const bar = rendered.findWhere(node => node.props?.role === "progressbar")
+  assert.match(bar.props.className, /ml-\[max\(0px,calc\(\(100%-var\(--container-xl\)\)\/2\)\)\]/)
+  assert.doesNotMatch(bar.props.className, /rounded|mr-|mx-|max-w-|w-full/)
+  const fill = bar.props.children
+  assert.doesNotMatch(fill.props.className, /rounded/)
+  assert.equal(fill.props.style.width, "100%")
+  assert.equal(bar.props["aria-valuenow"], 100)
+  const counter = rendered.find("bdi")
+  assert.equal(counter.props.className, "font-medium tabular-nums")
+
+  const legacy = deliveryPreview(null, { summaries: undefined })
+  const legacyProgress = legacy.find("DocumentDetails").props.pageDetails
+  assert.equal(legacyProgress.props.alignLogLeft, false)
+  const legacyBar = mount(legacyProgress.type, legacyProgress.props).findWhere(node => node.props?.role === "progressbar")
+  assert.match(legacyBar.props.className, /w-full/)
+  assert.doesNotMatch(legacyBar.props.className, /ml-|rounded/)
+})
+
 test("failed delivery retains retry/edit actions and hides zero-page progress, not partial progress", () => {
   const props = { fax: { status: "failed", pagesSent: 0, pagesSubmitted: 2, error: "BUSY" } }
   const view = deliveryPreview(props.fax)

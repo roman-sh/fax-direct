@@ -111,7 +111,7 @@ export function FaxDeliveryStatusStep({
   const isInFlight = !isDelivered && !isFailed
   // Zero-page failures hide the progress row; partial transmissions retain it.
   const pageProgress = !isFailed || (fax.pagesSent !== null && fax.pagesSent > 0)
-    ? <FaxPageProgress fax={fax} pageCount={pageCount} tone={presentation.tone} />
+    ? <FaxPageProgress fax={fax} pageCount={pageCount} tone={presentation.tone} alignLogLeft={Boolean(summaries)} />
     : null
 
   return (
@@ -534,10 +534,12 @@ function FaxPageProgress({
   fax,
   pageCount,
   tone,
+  alignLogLeft = false,
 }: {
   fax: FaxSessionFax | null
   pageCount: number | null
   tone: DeliveryTone
+  alignLogLeft?: boolean
 }) {
   const pagesSent = fax?.pagesSent
   // Before the provider reports totals, fall back to the stored page count so
@@ -599,11 +601,17 @@ function FaxPageProgress({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(percent)}
-        className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+        className={cn(
+          "h-1.5 overflow-hidden bg-muted",
+          // The centered log is max-w-xl. Mirror only its left inset; keep
+          // the right edge and counter at the full panel width. On narrower
+          // screens the inset becomes zero, matching the full-width log.
+          alignLogLeft ? "ml-[max(0px,calc((100%-var(--container-xl))/2))]" : "w-full"
+        )}
       >
         <div
           className={cn(
-            "h-full rounded-full transition-[width] duration-500 ease-out",
+            "h-full transition-[width] duration-500 ease-out",
             TONE_BAR_CLASS[tone]
           )}
           style={{ width: `${percent}%` }}
