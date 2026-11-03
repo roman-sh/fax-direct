@@ -68,10 +68,7 @@ export class FaxTransmissionRepository {
   async create(transmission: CreateFaxTransmission): Promise<FaxTransmissionRow> {
     const created = await this.db
       .insert(faxTransmissionTable)
-      .values({
-        ...transmission,
-        lastPageProgressAt: transmission.submittedAt,
-      })
+      .values(transmission)
       .onConflictDoNothing()
       .returning()
       .get()
@@ -125,13 +122,6 @@ export class FaxTransmissionRepository {
       .update(faxTransmissionTable)
       .set({
         ...transmission,
-        // Compare against the saved count in the same write. Repeated polls
-        // and status-only updates must not restart the page-progress clock.
-        lastPageProgressAt: sql`CASE
-          WHEN ${transmission.pagesSent} > ${faxTransmissionTable.pagesSent}
-          THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-          ELSE ${faxTransmissionTable.lastPageProgressAt}
-        END`,
         updatedAt: sql`CURRENT_TIMESTAMP`,
       })
       .where(eq(faxTransmissionTable.transactionId, transactionId))

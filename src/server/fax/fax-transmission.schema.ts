@@ -20,8 +20,6 @@ export const faxTransmissionTable = sqliteTable(
     pagesSubmitted: integer("pages_submitted").notNull(),
     pagesSent: integer("pages_sent").notNull(),
     submittedAt: text("submitted_at").notNull(),
-    // UTC ISO timestamp; existing rows may have no recorded page-progress time.
-    lastPageProgressAt: text("last_page_progress_at"),
     updatedAt: text("updated_at")
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),
