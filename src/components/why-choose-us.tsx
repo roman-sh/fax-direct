@@ -1,50 +1,55 @@
-const benefits = [
+import Image from "next/image"
+
+import { PaymentMethodBadges } from "@/components/payment-method-badges"
+import ComparisonCard, { type DifferenceItem } from "@/components/shadcn-space/card/card-21"
+
+const differences: DifferenceItem[] = [
   {
-    id: "infrastructure",
-    title: "תשתית פקס ותיקה",
-    description: (
-      <>
-        מאחורי פקס דיירקט פועלת תשתית <bdi dir="ltr">InterFAX</bdi>,
-        ספקית פקס בענן הפועלת מאז 1996. ניסיון של שלושה עשורים בשליחת
-        מסמכים עבור עסקים וארגונים ברחבי העולם.
-      </>
+    id: "registration",
+    other: "חובת הרשמה ומסירת דוא״ל",
+    our: "אין צורך בפרטים אישיים",
+  },
+  {
+    id: "subscription",
+    other: "מנוי עם חיוב מתחדש",
+    our: "תשלום חד־פעמי, בלי מנוי",
+  },
+  {
+    id: "payment-methods",
+    other: "נדרשים פרטי כרטיס אשראי",
+    our: (
+      <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="whitespace-nowrap">
+          תשלום ב־<bdi dir="ltr">bit</bdi>
+        </span>
+        <PaymentMethodBadges compact onDark />
+      </span>
     ),
   },
   {
+    id: "after-delivery",
+    other: "תשלום מראש",
+    our: "תשלום רק לאחר המסירה",
+  },
+  {
     id: "resolution",
-    title: <>רזולוציית <bdi dir="ltr">Fine</bdi></>,
-    description: (
+    other: <>רזולוציה נמוכה · <bdi dir="ltr" className="whitespace-nowrap">100 DPI</bdi></>,
+    our: (
       <>
-        שולחים ברזולוציית <bdi dir="ltr">Fine</bdi> של{" "}
-        <bdi dir="ltr" className="whitespace-nowrap">204×196 DPI</bdi>, לעומת{" "}
-        <bdi dir="ltr" className="whitespace-nowrap">204×98 DPI</bdi> ב־
-        <bdi dir="ltr">Standard</bdi>. פי שניים שורות סריקה לאורך העמוד,
-        לייצוג מפורט יותר של אותיות קטנות וקווים דקים.
+        רזולוציה גבוהה ·{" "}
+        <bdi dir="ltr" className="whitespace-nowrap">200 DPI</bdi>
       </>
     ),
   },
   {
     id: "live-log",
-    title: "יומן שידור המתעדכן בזמן אמת",
-    description: (
-      <>
-        רואים את התקדמות הפקס ישירות באתר: מצב השליחה, מספר העמודים
-        שנשלחו ותוצאת המסירה. העדכונים מוצגים ביומן שידור שמתעדכן
-        אוטומטית, בלי לרענן את העמוד.
-      </>
-    ),
+    other: "עדכון בדוא״ל בסיום השליחה",
+    our: "יומן שידור בזמן אמת",
   },
   {
-    id: "cloud",
-    title: "תשתית ענן אמינה",
-    description: (
-      <>
-        פקס דיירקט מבוסס על תשתית הענן העולמית של{" "}
-        <bdi dir="ltr">Cloudflare</bdi>, לשירות מהיר ויציב. השליחה נמשכת
-        גם אם החיבור מתנתק — וכשחוזרים לאתר באותו דפדפן, מצב השליחה
-        העדכני מופיע אוטומטית.
-      </>
-    ),
+    id: "confirmation-copy",
+    other: "אישור בדוא״ל בלבד",
+    our: "אישור בדוא״ל עם עותק הפקס",
   },
 ]
 
@@ -55,23 +60,21 @@ export function WhyChooseUs() {
       aria-labelledby="why-us-title"
       className="scroll-mt-8 bg-[#e4e2de] px-4 pt-10 pb-8 sm:px-6 sm:pt-12 sm:pb-10"
     >
-      <div className="mx-auto grid w-full max-w-6xl gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-12 lg:gap-16">
-        <h2
-          id="why-us-title"
-          className="text-2xl leading-tight font-semibold text-balance sm:text-3xl"
-        >
-          למה פקס דיירקט?
-        </h2>
-        <div className="grid gap-6 sm:grid-cols-2 sm:gap-x-8 sm:gap-y-7">
-          {benefits.map(({ id, title, description }) => (
-            <div key={id}>
-              <h3 className="text-base leading-6 font-semibold">{title}</h3>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                {description}
-              </p>
-            </div>
-          ))}
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 sm:gap-8">
+        <div className="text-center">
+          <h2
+            id="why-us-title"
+            className="text-2xl leading-tight font-semibold text-balance sm:text-3xl"
+          >
+            למה פקס דיירקט?
+          </h2>
         </div>
+        <ComparisonCard
+          data={differences}
+          ourLabel="פקס דיירקט"
+          otherLabel="שירותי פקס אחרים"
+          logo={<Image src="/symbol.svg" alt="" width={32} height={32} className="size-8 shrink-0" />}
+        />
       </div>
     </section>
   )

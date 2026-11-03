@@ -159,13 +159,16 @@ export function DocumentStep({
             onDrop={handleFileDrop}
             aria-disabled={isSelectionDisabled}
             className={cn(
-              "group relative z-10 flex min-w-0 cursor-pointer items-center justify-center rounded-xl border border-dashed border-input bg-muted/40 text-center transition-colors md:row-start-1",
+              "group relative z-10 flex min-w-0 cursor-pointer items-center justify-center rounded-xl border border-input bg-muted/40 text-center transition-colors md:row-start-1",
               "min-h-48 flex-col gap-3 p-5 hover:border-brand/60 hover:bg-brand-subtle/40",
               "md:col-start-2",
               isDragging && "border-brand bg-brand-subtle/60",
               isSelectionDisabled && "cursor-wait"
             )}
           >
+            {!isSelectionDisabled && !isDragging ? (
+              <span aria-hidden="true" data-upload-border className="fax-upload-border" />
+            ) : null}
             <motion.span layout="position" className="flex size-12 items-center justify-center rounded-xl border border-border bg-card text-brand shadow-sm">
               <Upload aria-hidden="true" className="size-6" />
             </motion.span>

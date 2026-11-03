@@ -1,21 +1,29 @@
 import Image from "next/image"
 
+import { cn } from "@/lib/utils"
+
 // Transparent wordmarks share the same compact row in confirmation and FAQ.
 const wallets = [
-  { name: "bit", src: "/payment-methods/bit.svg", width: 34, height: 19 },
+  { name: "bit", src: "/payment-methods/bit.svg", lightSrc: "/payment-methods/bit-light.svg", width: 34, height: 19 },
   { name: "Apple Pay", src: "/payment-methods/apple-pay.svg", width: 50, height: 22 },
-  { name: "Google Pay", src: "/payment-methods/google-pay.svg", width: 54, height: 22 },
+  { name: "Google Pay", src: "/payment-methods/google-pay.svg", lightSrc: "/payment-methods/google-pay-light.svg", width: 54, height: 22 },
 ]
 
 export function PaymentMethodBadges({
   includeCreditCard = false,
+  compact = false,
+  onDark = false,
 }: {
   includeCreditCard?: boolean
+  compact?: boolean
+  onDark?: boolean
 }) {
-  const slotClass = "flex h-6 w-14 shrink-0 items-center justify-center"
+  const slotClass = compact
+    ? "inline-flex h-4 shrink-0 items-center justify-center"
+    : "flex h-6 w-14 shrink-0 items-center justify-center"
 
   return (
-    <span role="group" aria-label="אמצעי תשלום" className="inline-flex max-w-full flex-wrap items-center gap-1 align-middle">
+    <span role="group" aria-label="אמצעי תשלום" className={cn("inline-flex max-w-full items-center align-middle", compact ? "flex-nowrap gap-1.5 leading-none" : "flex-wrap gap-1")}>
       {includeCreditCard ? (
         <span className={slotClass} role="img" aria-label="כרטיס אשראי" title="כרטיס אשראי">
           <svg aria-hidden="true" width="32" height="22" viewBox="0 0 32 22" fill="none">
@@ -29,13 +37,14 @@ export function PaymentMethodBadges({
           </svg>
         </span>
       ) : null}
-      {wallets.map(({ name, src, width, height }) => (
+      {wallets.map(({ name, src, lightSrc, width, height }) => (
         <span key={name} className={slotClass}>
           <Image
-            src={src}
+            src={onDark && lightSrc ? lightSrc : src}
             alt={name}
-            width={width}
-            height={height}
+            width={compact ? Math.round(width * 0.72) : width}
+            height={compact ? Math.round(height * 0.72) : height}
+            className={onDark && name === "Apple Pay" ? "brightness-0 invert" : undefined}
           />
         </span>
       ))}

@@ -270,6 +270,43 @@ test("ready local file exposes server page count and preview, with no re-upload"
   assert.ok(view.find("Button"))
 })
 
+test("animated upload edge is decorative, initial-only, and yields to disabled and drag states", () => {
+  const view = mount(DocumentStep, { document: null, storedDocument: null, file: null, selection: { status: "empty" }, upload: { status: "idle" }, maxFileBytes: 1024, maxPages: 15, onSelectFile() {}, onContinue() {} })
+  const border = () => view.findWhere((node) => node.props?.["data-upload-border"])
+  assert.equal(border().props["aria-hidden"], "true")
+  assert.equal(border().props.className, "fax-upload-border")
+  assert.equal(view.find("label").props.htmlFor, view.find("input").props.id)
+  assert.doesNotMatch(view.find("label").props.className, /overflow-hidden/, "keyboard focus ring must remain visible")
+  view.update({ isRestoring: true })
+  assert.equal(border(), null)
+  view.update({ isRestoring: false, isLocked: true })
+  assert.equal(border(), null)
+  view.update({ isLocked: false })
+  assert.ok(border())
+  const drag = { preventDefault() {}, dataTransfer: {} }
+  view.find("label").props.onDragOver(drag)
+  assert.equal(drag.dataTransfer.dropEffect, "copy")
+  assert.equal(border(), null)
+  assert.match(view.find("label").props.className, /border-brand bg-brand-subtle/)
+  view.find("label").props.onDragLeave({ currentTarget: { contains: () => false }, relatedTarget: null })
+  assert.ok(border())
+  view.update({ file: sample(), selection: { status: "valid" }, upload: { status: "uploading" } })
+  assert.equal(border(), null)
+})
+
+test("upload border CSS confines its animation to a thin non-interactive edge", async () => {
+  const css = await readFile(path.join(root, "src/app/globals.css"), "utf8")
+  const rule = css.match(/\.fax-upload-border\s*\{([^}]+)\}/)?.[1]
+  assert.ok(rule)
+  assert.match(rule, /position: absolute/)
+  assert.match(rule, /pointer-events: none/)
+  assert.match(rule, /padding: 2px/)
+  assert.match(rule, /mask:.*content-box/)
+  assert.match(rule, /mask-composite: exclude/)
+  assert.match(rule, /animation: fax-upload-border-turn 5s linear infinite/)
+  assert.match(css, /@property --fax-upload-angle/)
+})
+
 test("initial demo stays right and upload left; selection removes both while the document stays right", () => {
   function detailsPanel(node) {
     if (!node || typeof node !== "object") return null
@@ -1233,7 +1270,7 @@ test("delivery retains snapshot-driven progress, activity history, payment and c
   view.update({ fax: { status: "sending", pagesSent: 1, pagesSubmitted: 2, error: null }, beat: 1 })
   assert.equal(progress().props.fax.pagesSent, 1)
   assert.ok(view.find("FaxActivityLog").props.entries.length > 0)
-  assert.ok(view.findWhere(node => node.props?.className?.includes("fax-heartbeat")))
+  assert.equal(view.findWhere(node => node.props?.className?.includes("fax-heartbeat")), null, "incoming snapshots must not render the disabled full-card sweep")
   const pay = { type: "preview-payment", props: {} }
   view.update({ fax: { status: "delivered", pagesSent: 2, pagesSubmitted: 2, error: null }, paymentAction: pay })
   assert.equal(view.find("CardHeading").props.actions, pay)

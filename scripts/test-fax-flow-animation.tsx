@@ -25,6 +25,7 @@ const { FaxAnimationScene, FaxFlowAnimation } = module.exports
 
 const quote = { amount: "27.50", currency: "ILS" as const }
 const renderBeat = (index: number) => renderToStaticMarkup(<FaxAnimationScene frame={getFaxDemoFrame(getFaxDemoBeatStart(index))} quote={quote} />)
+const renderAt = (elapsed: number) => renderToStaticMarkup(<FaxAnimationScene frame={getFaxDemoFrame(elapsed)} quote={quote} />)
 
 test("every beat has its own duration and advances exactly at its boundary", () => {
   FAX_DEMO_BEATS.forEach((beat, index) => {
@@ -37,13 +38,13 @@ test("every beat has its own duration and advances exactly at its boundary", () 
 })
 
 test("looping ends at wallet selection and restarts without previewing the thank-you", () => {
-  assert.equal(getFaxDemoFrame(FAX_DEMO_DURATION).scene, "upload")
+  assert.equal(getFaxDemoFrame(FAX_DEMO_DURATION).scene, "document")
   assert.equal(getFaxDemoFrame(FAX_DEMO_DURATION * 4 + 900).progress, 0.5)
   assert.equal(getFaxDemoFrame(-1).scene, "wallet")
 })
 
-test("chapter navigation reaches upload, number, confirmation, transmission and payment", () => {
-  assert.deepEqual(FAX_DEMO_CHAPTERS.map(({ beat }) => getFaxDemoFrame(getFaxDemoBeatStart(beat)).scene), ["upload", "recipient", "confirmation", "queued", "checkout"])
+test("chapter navigation reaches document, number, confirmation, transmission and payment", () => {
+  assert.deepEqual(FAX_DEMO_CHAPTERS.map(({ beat }) => getFaxDemoFrame(getFaxDemoBeatStart(beat)).scene), ["document", "recipient", "confirmation", "queued", "checkout"])
 })
 
 test("every frame renders inert artwork, never a real form, checkout or API action", () => {
@@ -93,26 +94,54 @@ test("document and phone share a top-aligned stack with a fixed small gap", () =
   }
 })
 
-test("miniature matches the live flow: upload disappears on selection and the file starts on the right", () => {
-  assert.match(renderBeat(0), /בחרו מסמך או תמונה/)
+test("a dragged page arrives from the left before filename and page details are revealed", () => {
+  const arriving = renderAt(300)
+  assert.match(arriving, /data-demo-dragged-document="true"/)
+  assert.match(arriving, /translateX\(-[\d.]+cqw\)/)
+  assert.match(arriving, /lucide-mouse-pointer-2/)
+  assert.doesNotMatch(arriving, /מסמך.pdf|2 עמודים|data-demo-document-summary/)
+  const dropped = renderAt(1400)
+  assert.match(dropped, /data-demo-document-summary="true"/)
+  assert.match(dropped, /מסמך.pdf|2 עמודים/)
+  assert.doesNotMatch(dropped, /data-demo-dragged-document/)
+})
+
+test("released document stays on the right, never a second upload control", () => {
   for (const index of [1, 2, 3, 6, 9]) {
     const html = renderBeat(index)
-    assert.doesNotMatch(html, /בחרו מסמך או תמונה|border-dashed/)
+    assert.match(html, /מסמך.pdf/)
+    assert.doesNotMatch(html, /בחרו מסמך או תמונה|או גררו|בחירת המסמך|border-dashed/)
     const stackClass = html.match(/data-demo-summary-stack="true" class="([^"]+)"/)?.[1]
     assert.match(stackClass ?? "", /col-start-1/)
   }
 })
 
-test("animated guide contains only the labelled card and logo, without surrounding UI", () => {
+test("animated guide contains only the card and logo, with accessible playback but no visible demo label", () => {
   const html = renderToStaticMarkup(<FaxFlowAnimation quote={quote} />)
   assert.match(html, /role="img"/)
   assert.match(html, /aria-label="הדגמה:/)
   assert.match(html, /src="\/fax-direct-logo.png"/)
   assert.match(html, /alt="fax.direct"/)
-  assert.doesNotMatch(html, /ככה שולחים|הדמיה בלבד|aria-pressed|<button|השהיית ההדגמה|הפעלת ההדגמה מחדש|aria-live|<iframe/)
+  assert.match(html, /role="button" tabindex="0"/)
+  assert.match(html, /aria-pressed="false"/)
+  assert.match(html, /aria-label="השהיית הדגמת שליחת פקס"/)
+  assert.doesNotMatch(html, /data-demo-label|הדגמת שליחה|ככה שולחים|הדמיה בלבד|<button|הפעלת ההדגמה מחדש|aria-live|<iframe/)
   const wrapperClass = html.match(/<div[^>]+class="([^"]+)"/)?.[1]
-  assert.equal(wrapperClass, "@container/fax-demo min-w-0")
+  assert.match(wrapperClass ?? "", /^@container\/fax-demo min-w-0 cursor-pointer/)
   for (const beat of FAX_DEMO_BEATS) assert.ok(!html.includes(beat.caption), "no caption beneath the card")
+})
+
+test("miniature has a restrained noninteractive 3D tilt without changing stage dimensions", () => {
+  const html = renderToStaticMarkup(<FaxFlowAnimation quote={quote} />)
+  const illustration = html.match(/<div[^>]*data-demo-illustration="true"[^>]*>/)?.[0] ?? ""
+  assert.match(illustration, /pointer-events-none select-none/)
+  assert.match(illustration, /perspective\(1200px\)/)
+  assert.match(illustration, /rotateZ\(-4deg\)/)
+  assert.match(illustration, /rotateY\(8deg\)/)
+  assert.match(illustration, /scale\(0\.86\)/)
+  for (const index of FAX_DEMO_BEATS.keys()) {
+    assert.doesNotMatch(renderBeat(index), /data-demo-label|הדגמת שליחה/)
+  }
 })
 
 test("every scene keeps the opening height with a fixed header and responsive stage", () => {
@@ -127,14 +156,114 @@ test("every scene keeps the opening height with a fixed header and responsive st
   }
 })
 
-test("transmission log has tight top-aligned rows and a constant height as entries arrive", () => {
+test("transmission log scrolls inside a fixed, non-shrinking viewport with natural compact rows", () => {
   for (const index of [6, 7, 8, 9]) {
     const html = renderBeat(index)
     const logClass = html.match(/data-demo-log="true" class="([^"]+)"/)?.[1].replaceAll("&amp;", "&")
-    assert.match(logClass ?? "", /flex h-20 flex-col justify-start gap-0\.5/)
+    assert.match(logClass ?? "", /h-20 min-h-20 max-h-20 shrink-0/)
+    assert.match(logClass ?? "", /overflow-x-hidden overflow-y-auto/)
     assert.match(logClass ?? "", /leading-\[14px\]/)
     assert.match(logClass ?? "", /\[&_p\]:m-0/)
-    assert.doesNotMatch(logClass ?? "", /min-h-|justify-between|justify-evenly|space-y-/)
+    const rowsClass = html.match(/data-demo-log-rows="true" class="([^"]+)"/)?.[1].replaceAll("&amp;", "&").replaceAll("&gt;", ">")
+    assert.match(rowsClass ?? "", /flex flex-col justify-start gap-0\.5/)
+    assert.match(rowsClass ?? "", /\[&>p\]:shrink-0/)
+    assert.doesNotMatch(rowsClass ?? "", /justify-between|justify-evenly|space-y-/)
+  }
+})
+
+test("demo follows the latest log row and remounts progress at loop boundaries", async () => {
+  const source = await readFile(new URL("../src/components/fax-flow/fax-flow-animation.tsx", import.meta.url), "utf8")
+  assert.match(source, /container\.scrollTo\(\{ top: container\.scrollHeight, behavior: "smooth" \}\)/)
+  assert.match(source, /new ResizeObserver\(followLatest\)/)
+  assert.match(source, /observer\.disconnect\(\)/)
+  assert.match(source, /key=\{Math\.floor\(elapsed \/ FAX_DEMO_DURATION\)\}/)
+  assert.match(source, /setElapsed\(\(value\) => value \+ delta\)/)
+  assert.match(renderBeat(6), /style="width:8%"/)
+  assert.doesNotMatch(renderAt(FAX_DEMO_DURATION), /data-demo-log|style="width:100%"/)
+})
+
+test("tap, Enter and Space toggle playback without advancing the paused timeline", async () => {
+  // Exercise the real component handlers/effects, with a controlled clock and
+  // hook boundary. No DOM, browser, fax session or real timer is involved.
+  const playback = await build({
+    stdin: { contents: 'export { FaxFlowAnimation } from "./src/components/fax-flow/fax-flow-animation"; export * as harness from "test-hooks";', resolveDir: new URL("..", import.meta.url).pathname, loader: "tsx" },
+    bundle: true, write: false, packages: "external", platform: "node", format: "cjs", jsx: "automatic",
+    plugins: [{ name: "playback-hooks", setup(builder) {
+      builder.onResolve({ filter: /^(react|test-hooks)$/ }, () => ({ path: "hooks", namespace: "playback" }))
+      builder.onLoad({ filter: /.*/, namespace: "playback" }, () => ({ contents: `
+        let slots=[], cursor=0, pending=[];
+        export function useState(initial) { const i=cursor++; if (!(i in slots)) slots[i]=initial; return [slots[i], value=>{slots[i]=typeof value === "function" ? value(slots[i]) : value}]; }
+        export function useRef(initial) { const i=cursor++; return slots[i] ??= {current:initial}; }
+        export function useId() { return "playback-test"; }
+        export function useEffect(callback,deps) { const i=cursor++, previous=slots[i]; if (!previous || deps.some((value,j)=>!Object.is(value,previous.deps[j]))) { previous?.cleanup?.(); const slot=slots[i]={deps}; pending.push(()=>{slot.cleanup=callback()}); } }
+        export function render(callback) { cursor=0; pending=[]; return callback(); }
+        export function effects() { pending.forEach(callback=>callback()); pending=[]; }
+        export function unmount() { slots.forEach(slot=>slot?.cleanup?.()); }
+      ` }))
+      builder.onResolve({ filter: /^next\/image$/ }, () => ({ path: "image", namespace: "playback-image" }))
+      builder.onLoad({ filter: /.*/, namespace: "playback-image" }, () => ({ contents: 'export default function Image() { return null }' }))
+    } }],
+  })
+  const loaded = { exports: {} as { FaxFlowAnimation: typeof FaxFlowAnimation; harness: { render: <T>(callback: () => T) => T; effects: () => void; unmount: () => void } } }
+  new Function("require", "module", "exports", playback.outputFiles[0].text)(createRequire(import.meta.url), loaded, loaded.exports)
+  const { harness, FaxFlowAnimation: Playback } = loaded.exports
+  let tick: (() => void) | undefined
+  const advance = () => {
+    assert.ok(tick, "playback timer is running")
+    tick()
+  }
+  let now = 0
+  const originals = ["window", "document", "IntersectionObserver", "performance"].map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const)
+  Object.defineProperties(globalThis, {
+    window: { configurable: true, value: { setInterval(callback: () => void) { tick = callback; return 1 }, clearInterval() { tick = undefined } } },
+    document: { configurable: true, value: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} } },
+    IntersectionObserver: { configurable: true, value: class { constructor(private callback: (entries: { isIntersecting: boolean }[]) => void) {} observe() { this.callback([{ isIntersecting: true }]) } disconnect() {} } },
+    performance: { configurable: true, value: { now: () => now } },
+  })
+  try {
+    const render = () => harness.render(() => Playback({ quote }))
+    let root = render()
+    root.props.ref.current = {}
+    harness.effects()
+    root = render()
+    harness.effects()
+    assert.ok(tick, "visible demo starts its timer")
+    now = 500
+    advance()
+    root = render()
+    harness.effects()
+    const frame = () => JSON.stringify(root.props.children.props.children.props.children.props.children.props.children.props.frame)
+    const beforePause = frame()
+    root.props.onClick()
+    root = render()
+    harness.effects()
+    assert.equal(root.props["aria-pressed"], true)
+    assert.equal(tick, undefined)
+    assert.equal(frame(), beforePause)
+    now = 10_000
+    let prevented = false
+    root.props.onKeyDown({ key: "Enter", preventDefault() { prevented = true } })
+    root = render()
+    harness.effects()
+    assert.equal(prevented, true)
+    assert.equal(root.props["aria-pressed"], false)
+    assert.equal(frame(), beforePause, "resuming does not include time spent paused")
+    now += 100
+    advance()
+    root = render()
+    harness.effects()
+    assert.notEqual(frame(), beforePause)
+    root.props.onKeyDown({ key: " ", preventDefault() {} })
+    root = render()
+    harness.effects()
+    assert.equal(root.props["aria-pressed"], true)
+    assert.equal(tick, undefined)
+  } finally {
+    harness.unmount()
+    for (const [key, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor)
+      else Reflect.deleteProperty(globalThis, key)
+    }
   }
 })
 

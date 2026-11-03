@@ -41,12 +41,7 @@ type FaxDeliveryStatusStepProps = {
   recipientSummary: string
   pageCount: number | null
   locale: FaxUiLocale
-  /**
-   * Counts session snapshots arriving over the WebSocket. Every change plays
-   * one sweep across the card, so the count matters only in that it differs
-   * from the last one — two consecutive polls often carry identical state, and
-   * the arrival is the thing being shown, not the contents.
-   */
+  /** Snapshot counter retained for callers; the visual sweep is disabled. */
   beat: number
   retryState: FaxRetryState
   isStartingNewFax: boolean
@@ -83,7 +78,6 @@ export function FaxDeliveryStatusStep({
   recipientSummary,
   pageCount,
   locale,
-  beat,
   retryState,
   isStartingNewFax,
   onRetry,
@@ -106,9 +100,6 @@ export function FaxDeliveryStatusStep({
   // A failed fax keeps retry and editing actions in the current session.
   // A delivered fax offers a fresh session for another document.
   const isDelivered = fax?.status === FAX_STATUS.DELIVERED
-  // A settled fax receives no further snapshots, so a sweep there would be a
-  // heartbeat for something that has stopped rather than a sign of life.
-  const isInFlight = !isDelivered && !isFailed
   // Zero-page failures hide the progress row; partial transmissions retain it.
   const pageProgress = !isFailed || (fax.pagesSent !== null && fax.pagesSent > 0)
     ? <FaxPageProgress fax={fax} pageCount={pageCount} tone={presentation.tone} alignLogLeft={Boolean(summaries)} />
@@ -116,16 +107,6 @@ export function FaxDeliveryStatusStep({
 
   return (
     <>
-      {/* Keyed so each snapshot replaces the element rather than re-rendering
-          it: a one-shot animation restarts only when its element is new, and
-          re-rendering the same node leaves it finished and still. */}
-      {isInFlight && beat > 0 ? (
-        <span
-          key={beat}
-          aria-hidden="true"
-          className="fax-heartbeat pointer-events-none absolute inset-0 z-10"
-        />
-      ) : null}
       {/* The heading's description slot keeps the current failure and its
           actions immediately visible. The activity log also retains that
           failure as part of the chronological delivery history. Actions sit

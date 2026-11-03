@@ -1,6 +1,6 @@
 /** Presentation data only. This timeline never drives a real fax or payment. */
 export const FAX_DEMO_BEATS = [
-  { scene: "upload", duration: 1800, caption: "בוחרים מסמך לשליחה" },
+  { scene: "document", duration: 1800, caption: "מתחילים עם מסמך לשליחה" },
   { scene: "uploading", duration: 1800, caption: "המסמך עולה ומוכן לשליחה" },
   { scene: "recipient", duration: 2400, caption: "מזינים את מספר הפקס של הנמען" },
   { scene: "confirmation", duration: 2200, caption: "בודקים את הפרטים ומאשרים תשלום לאחר המסירה" },
