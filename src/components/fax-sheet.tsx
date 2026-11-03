@@ -10,6 +10,7 @@ import { FaxDeliveryStatusStep } from "@/components/fax-flow/fax-delivery-status
 import type { FaxUiLocale } from "@/components/fax-flow/fax-status-messages"
 import type { FaxStep } from "@/components/fax-flow/flow-card"
 import { PaymentCheckout } from "@/components/fax-flow/payment-checkout"
+import { PaymentThankYouDialog } from "@/components/fax-flow/payment-thank-you-dialog"
 import { RecipientForm } from "@/components/fax-flow/recipient-step"
 import { RecipientSummary } from "@/components/fax-flow/recipient-summary"
 import { SendConfirmation } from "@/components/fax-flow/send-confirmation"
@@ -18,6 +19,7 @@ import { useDocumentUpload } from "@/components/fax-flow/use-document-upload"
 import { useFaxRetry } from "@/components/fax-flow/use-fax-retry"
 import { useFaxSend } from "@/components/fax-flow/use-fax-send"
 import { useFaxSession } from "@/components/fax-flow/use-fax-session"
+import { usePaymentThankYou } from "@/components/fax-flow/use-payment-thank-you"
 import { useRecipientSave } from "@/components/fax-flow/use-recipient-save"
 import { HowItWorks } from "@/components/how-it-works"
 import { Button } from "@/components/ui/button"
@@ -131,6 +133,7 @@ function HydratedFaxFlow({
   isStartingNewFax: boolean
   onStartNewFax: () => void
 }) {
+  const paymentThankYou = usePaymentThankYou(session.document?.objectKey ?? null, session.payment?.status ?? null)
   // Document, recipient and confirmation share one mounted entry card.
   // Only an acknowledged Send switches to the existing transmission view.
   const [activeStep, setActiveStep] = useState<FaxStep>(() =>
@@ -482,11 +485,12 @@ function HydratedFaxFlow({
               onEditDocument={() => handleOpenStep(1)}
               isPaid={session.payment?.status === PAYMENT_STATUS.paid}
               paymentAction={session.payment?.status !== PAYMENT_STATUS.paid ? (
-                <PaymentCheckout payment={session.payment} quote={quote} />
+                <PaymentCheckout payment={session.payment} quote={quote} onCheckoutOpen={paymentThankYou.expectPayment} />
               ) : undefined}
             />
         )}
       </EntryCard>
+      <PaymentThankYouDialog open={paymentThankYou.open} onOpenChange={paymentThankYou.onOpenChange} />
       {hasStarted ? (
         <EntryGuide data-guide-position="below">
           <HowItWorks price={price} anchorId="pricing" />

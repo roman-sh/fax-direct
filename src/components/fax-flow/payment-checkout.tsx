@@ -18,6 +18,8 @@ type PaymentCheckoutProps = {
   paymentStart?: PaymentStartState
   onStartPayment?: () => Promise<void>
   previewCheckoutHtml?: string
+  /** The live flow records thank-you intent before any payment request starts. */
+  onCheckoutOpen?: () => void
 }
 
 /** Opens hosted checkout on demand; the session's paid update removes this action. */
@@ -27,6 +29,7 @@ export function PaymentCheckout({
   paymentStart,
   onStartPayment,
   previewCheckoutHtml,
+  onCheckoutOpen,
 }: PaymentCheckoutProps) {
   const [isOpen, setIsOpen] = useState(false)
   const request = usePayment(payment)
@@ -44,7 +47,10 @@ export function PaymentCheckout({
     setIsOpen(open)
     // The payment hook reuses a pending sale. Closing the viewer leaves sale
     // creation running; a later URL update cannot reopen a dismissed dialog.
-    if (open) void startPayment()
+    if (open) {
+      onCheckoutOpen?.()
+      void startPayment()
+    }
   }
 
   return (

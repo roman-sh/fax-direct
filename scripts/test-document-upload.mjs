@@ -12,7 +12,7 @@ import { renderToString } from "react-dom/server"
 
 const root = path.resolve(import.meta.dirname, "..")
 const entry = path.join(root, "src/components/fax-sheet.tsx")
-const names = ["CheckCircle2", "Clock", "FilePlus2", "RotateCcw", "DeliveryConfirmationPopover", "CircleAlert", "CreditCard", "Eye", "FileText", "Phone", "Pencil", "Send", "ArrowLeft", "ArrowRight", "ExternalLink", "Upload", "CardHeading", "ViewerDialog", "ViewerDialogHeader", "PaymentCheckout", "HowItWorks", "PaymentMethodBadges", "Checkbox", "Label", "Button", "Card", "CardContent", "Input", "Spinner", "LiquidWaveSpinner"]
+const names = ["CheckCircle2", "Clock", "FilePlus2", "RotateCcw", "DeliveryConfirmationPopover", "CircleAlert", "CreditCard", "Eye", "FileText", "Phone", "Pencil", "Send", "ArrowLeft", "ArrowRight", "ExternalLink", "Upload", "CardHeading", "ViewerDialog", "ViewerDialogHeader", "PaymentCheckout", "PaymentThankYouDialog", "HowItWorks", "PaymentMethodBadges", "Checkbox", "Label", "Button", "Card", "CardContent", "Input", "Spinner", "LiquidWaveSpinner"]
 const result = await build({
   stdin: { contents: `${await readFile(entry, "utf8")}\nexport { HydratedFaxFlow, DocumentStep, FaxDeliveryStatusStep, RecipientForm, RecipientSummary, SendConfirmation, EntryMotion, EntryGuide }; export { DocumentSummary } from "@/components/fax-flow/document-summary"; export { DocumentPreview } from "@/components/fax-flow/document-preview"; export { SummaryAction } from "@/components/fax-flow/summary-action";`, resolveDir: path.dirname(entry), loader: "tsx" },
   bundle: true, write: false, format: "esm", platform: "node", jsx: "automatic",
@@ -44,6 +44,7 @@ const result = await build({
     builder.onLoad({ filter: /.*/, namespace: "stubs" }, () => ({ contents: [
       ...names.map((name) => `export const ${name} = Object.assign(()=>null,{displayName:"${name}"});`),
       `export const useFaxSession=()=>({});`,
+      `export const usePaymentThankYou=()=>({open:false,expectPayment(){},onOpenChange(){}});`,
     ].join("\n") } ))
   } }],
 })

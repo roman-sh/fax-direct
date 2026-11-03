@@ -10,6 +10,7 @@ import { DocumentStep } from "@/components/fax-flow/document-step"
 import { DocumentSummary } from "@/components/fax-flow/document-summary"
 import { EntryCard, EntryGuide, EntryMotion } from "@/components/fax-flow/entry-motion"
 import { FaxDeliveryStatusStep } from "@/components/fax-flow/fax-delivery-status-step"
+import { FaxFlowAnimation } from "@/components/fax-flow/fax-flow-animation"
 import { FlowCard, type FaxStep } from "@/components/fax-flow/flow-card"
 import { PaymentStep } from "@/components/fax-flow/payment-step"
 import { PaymentCheckout } from "@/components/fax-flow/payment-checkout"
@@ -95,6 +96,15 @@ export default function CardDeckPreview() {
       title="Card stack"
       intro="Immediate upload comes first, followed by payment, confirmation, and delivery previews. All actions here are local simulations."
     >
+      <section id="payment-thank-you" className="flex scroll-mt-6 flex-col gap-3">
+        <h2 className="font-mono text-sm font-semibold">Payment thank-you modal</h2>
+        <p className="text-sm text-muted-foreground"><a href="/dev/payment-thank-you" className="font-medium text-brand underline underline-offset-4">Open the standalone thank-you preview</a> to refine it without running checkout or changing payment flags.</p>
+      </section>
+      <section id="fax-animation" className="flex scroll-mt-6 flex-col gap-3">
+        <h2 className="font-mono text-sm font-semibold">Animated fax walkthrough — first draft</h2>
+        <p className="text-sm text-muted-foreground">A miniature of our upload, phone, confirmation, transmission log and payment flow replaces the initial guide in this preview only. Pause, replay or jump between chapters. The upload beside it is still a local simulation; no fax or payment is created. The homepage is unchanged.</p>
+        <UploadPreview animatedGuide />
+      </section>
       <section id="document-upload" className="flex scroll-mt-6 flex-col gap-3">
         <h2 className="font-mono text-sm font-semibold">Immediate document upload</h2>
         <p className="text-sm text-muted-foreground">Local simulation only. On desktop, the guide starts on the right and upload on the left; on mobile, upload comes first. Choosing a file reveals the wave loader and moves the guide below. No file leaves this page.</p>
@@ -302,7 +312,7 @@ export default function CardDeckPreview() {
   )
 }
 
-function UploadPreview() {
+function UploadPreview({ animatedGuide = false }: { animatedGuide?: boolean }) {
   const attempt = useRef(0)
   const [phase, setPhase] = useState<"empty" | "uploading" | "processing" | "ready" | "error">("empty")
   const [isConfirming, setIsConfirming] = useState(false)
@@ -383,7 +393,7 @@ function UploadPreview() {
   }
 
   return <EntryMotion>
-    <div className="flex flex-wrap gap-2">
+    {!animatedGuide ? <><div className="flex flex-wrap gap-2">
       {(["empty", "uploading", "processing", "ready", "confirmation", "error", "starting", "sending", "failed", "delivered", "paid"] as const).map((state) =>
         <Button key={state} type="button" size="sm" variant="outline" onClick={() => {
           attempt.current++
@@ -403,7 +413,7 @@ function UploadPreview() {
         }}>{state}</Button>
       )}
     </div>
-    <p className="text-sm text-muted-foreground">The sample always reports two pages. A valid phone confirms after 1.5 seconds without typing, on leaving the field, or with Enter. Edit clears and focuses the input; there is no confirmation button. Send simulates acknowledgment, then delivery updates; summaries shrink to the right third and status fills the left. Fax, checkout and email actions are local simulations only.</p>
+    <p className="text-sm text-muted-foreground">The sample always reports two pages. A valid phone confirms after 1.5 seconds without typing, on leaving the field, or with Enter. Edit clears and focuses the input; there is no confirmation button. Send simulates acknowledgment, then delivery updates; summaries shrink to the right third and status fills the left. Fax, checkout and email actions are local simulations only.</p></> : null}
     <EntryCard layout className="min-h-[27rem] gap-0 py-0 shadow-xl shadow-foreground/5">
         {isAccepted ? <FaxDeliveryStatusStep
           key={attempt.current}
@@ -426,7 +436,7 @@ function UploadPreview() {
           upload={phase === "uploading" ? { status: "uploading" } : phase === "error" ? { status: "error", message: "לא הצלחנו להעלות את המסמך. נסו שוב." } : { status: "idle" }}
           maxFileBytes={marketConfig.fax.maxFileBytes} maxPages={marketConfig.fax.maxPages}
           previewPdfUrl={PREVIEW_PDF_URL}
-          howItWorks={phase === "empty" ? <HowItWorks price={QUOTE} inline /> : undefined}
+          howItWorks={phase === "empty" ? (animatedGuide ? <FaxFlowAnimation quote={QUOTE} /> : <HowItWorks price={QUOTE} inline />) : undefined}
           isLocked={isSending}
           recipientForm={phase === "ready" && !isConfirming ? (
             <RecipientForm compact isActive recipient={recipient} save={{ status: "idle" }}
