@@ -12,7 +12,6 @@ export const FAX_DEMO_BEATS = [
   { scene: "delivered", duration: 2600, caption: "הפקס נמסר — אפשר לקבל אישור מסירה" },
   { scene: "checkout", duration: 2400, caption: "רק לאחר המסירה עוברים לתשלום" },
   { scene: "wallet", duration: 1800, caption: "בוחרים אמצעי תשלום ומשלמים" },
-  { scene: "paid", duration: 2800, caption: "הפקס נמסר והתשלום הושלם" },
 ] as const
 
 export type FaxDemoScene = typeof FAX_DEMO_BEATS[number]["scene"]

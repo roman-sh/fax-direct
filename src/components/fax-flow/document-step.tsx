@@ -9,7 +9,7 @@ import {
 } from "lucide-react"
 
 import { CardHeading } from "@/components/fax-flow/flow-card"
-import { ENTRY_LAYOUT_TRANSITION, EntryGuide } from "@/components/fax-flow/entry-motion"
+import { ENTRY_LAYOUT_TRANSITION } from "@/components/fax-flow/entry-motion"
 import { DocumentSummary, formatFileSize } from "@/components/fax-flow/document-summary"
 import type { DocumentSelectionState } from "@/components/fax-flow/use-document-selection"
 import type { DocumentUploadState } from "@/components/fax-flow/use-document-upload"
@@ -35,7 +35,7 @@ type DocumentStepProps = {
   onSelectFile: (file: File | null) => void
   onContinue: () => void
   previewPdfUrl?: string
-  howItWorks?: ReactNode
+  introPreview?: ReactNode
   recipientForm?: ReactNode
   recipientSummary?: ReactNode
   confirmation?: ReactNode
@@ -54,7 +54,7 @@ export function DocumentStep({
   onSelectFile,
   onContinue,
   previewPdfUrl,
-  howItWorks,
+  introPreview,
   recipientForm,
   recipientSummary,
   confirmation,
@@ -114,7 +114,7 @@ export function DocumentStep({
           id={inputId}
           ref={inputRef}
           type="file"
-          tabIndex={isReady ? -1 : undefined}
+          tabIndex={hasDocumentDetails ? -1 : undefined}
           disabled={isSelectionDisabled}
           className="peer sr-only"
           aria-label="בחירת מסמך או תמונה לשליחה"
@@ -139,7 +139,7 @@ export function DocumentStep({
           )}
         >
           <AnimatePresence initial={false} mode="popLayout">
-          {!isReady ? <motion.label
+          {!hasDocumentDetails ? <motion.label
             key="upload"
             layout
             initial={false}
@@ -161,7 +161,7 @@ export function DocumentStep({
             className={cn(
               "group relative z-10 flex min-w-0 cursor-pointer items-center justify-center rounded-xl border border-dashed border-input bg-muted/40 text-center transition-colors md:row-start-1",
               "min-h-48 flex-col gap-3 p-5 hover:border-brand/60 hover:bg-brand-subtle/40",
-              hasDocumentDetails ? "md:col-start-1" : "md:col-start-2",
+              "md:col-start-2",
               isDragging && "border-brand bg-brand-subtle/60",
               isSelectionDisabled && "cursor-wait"
             )}
@@ -171,7 +171,7 @@ export function DocumentStep({
             </motion.span>
             <motion.span layout="position" className="flex flex-col gap-1">
               <span className="text-sm font-semibold">
-                {displayedName ? "בחרו מסמך אחר" : "בחרו מסמך או תמונה"}
+                בחרו מסמך או תמונה
               </span>
               <span className="text-xs text-muted-foreground">או גררו לכאן קובץ מהמחשב</span>
             </motion.span>
@@ -180,11 +180,16 @@ export function DocumentStep({
             </span>
           </motion.label> : null}
           </AnimatePresence>
-          {!hasDocumentDetails && howItWorks ? (
-            <EntryGuide inline data-guide-position="inside">
-              {howItWorks}
-            </EntryGuide>
+          <AnimatePresence initial={false} mode="popLayout">
+          {!hasDocumentDetails && introPreview ? (
+            <motion.div key="intro-preview" layout initial={false}
+              exit={{ opacity: 0, transition: { duration: 0.18 } }}
+              data-intro-preview
+              className="relative min-w-0 self-start md:col-start-1 md:row-start-1">
+              {introPreview}
+            </motion.div>
           ) : null}
+          </AnimatePresence>
           <AnimatePresence initial={false} mode="popLayout">
           {hasDocumentDetails ? <motion.div
             key="document"
@@ -194,12 +199,9 @@ export function DocumentStep({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12, transition: { duration: 0.18 } }}
             data-document-details
-            className={cn(
-              "relative z-20 flex min-w-0 flex-col justify-center",
-              isReady ? "md:col-start-1 md:row-start-1" : cn("md:col-start-2 md:row-start-1", isPhoneSummary && "md:row-span-2")
-            )}
+            className="relative z-20 flex min-w-0 flex-col self-start md:col-start-1 md:row-start-1"
           >
-            <motion.div layout="position" aria-busy={isBusy} className={cn("flex min-w-0 flex-col justify-center gap-4", !isReady && "h-full rounded-xl bg-muted/25 p-4 sm:p-5")}>
+            <motion.div layout="position" aria-busy={isBusy} className={cn("flex min-w-0 flex-col gap-4", !isReady && "rounded-xl bg-muted/25 p-4 sm:p-5")}>
               {hasDocumentDetails ? <>
                 {isBusy ? <LiquidWaveSpinner size="sm" hideText className="bg-transparent text-brand" /> : null}
                 {isReady && readyDocument ? (
@@ -218,9 +220,15 @@ export function DocumentStep({
                 ) : null}
                 <p id={statusId} role={hasError ? "alert" : "status"} className={cn("text-center text-sm leading-relaxed text-muted-foreground", hasError && "text-destructive", isReady && "sr-only")}>
                   {statusMessage}
-                  {isBusy && !isPhoneSummary ? <span className="mt-1 block text-xs">בסיום תוכלו להזין כאן את מספר הפקס.</span> : null}
+                  {isBusy && !isPhoneSummary ? <span className="mt-1 block text-xs">בסיום תוכלו להזין את מספר הפקס.</span> : null}
                 </p>
-                {canRetry && !isBusy ? <Button type="button" variant="outline" onClick={onContinue} className="self-center">נסו שוב</Button> : null}
+                {hasError && !isBusy ? <div data-document-recovery className="flex flex-wrap justify-center gap-2">
+                  {canRetry ? <Button type="button" variant="outline" disabled={isSelectionDisabled} onClick={() => { if (!isSelectionDisabled) onContinue() }}>נסו שוב</Button> : null}
+                  <Button type="button" variant="outline" disabled={isSelectionDisabled}
+                    onClick={() => { if (!isSelectionDisabled) inputRef.current?.click() }}>
+                    בחרו מסמך אחר
+                  </Button>
+                </div> : null}
               </> : null}
             </motion.div>
           </motion.div> : null}

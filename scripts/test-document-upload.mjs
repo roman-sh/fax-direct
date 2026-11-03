@@ -12,7 +12,7 @@ import { renderToString } from "react-dom/server"
 
 const root = path.resolve(import.meta.dirname, "..")
 const entry = path.join(root, "src/components/fax-sheet.tsx")
-const names = ["CheckCircle2", "Clock", "FilePlus2", "RotateCcw", "DeliveryConfirmationPopover", "CircleAlert", "CreditCard", "Eye", "FileText", "Phone", "Pencil", "Send", "ArrowLeft", "ArrowRight", "ExternalLink", "Upload", "CardHeading", "ViewerDialog", "ViewerDialogHeader", "PaymentCheckout", "PaymentThankYouDialog", "HowItWorks", "PaymentMethodBadges", "Checkbox", "Label", "Button", "Card", "CardContent", "Input", "Spinner", "LiquidWaveSpinner"]
+const names = ["CheckCircle2", "Clock", "FilePlus2", "RotateCcw", "DeliveryConfirmationPopover", "CircleAlert", "CreditCard", "Eye", "FileText", "Phone", "Pencil", "Send", "ArrowLeft", "ArrowRight", "ExternalLink", "Upload", "CardHeading", "ViewerDialog", "ViewerDialogHeader", "PaymentCheckout", "PaymentThankYouDialog", "FaxFlowAnimation", "HowItWorks", "PaymentMethodBadges", "Checkbox", "Label", "Button", "Card", "CardContent", "Input", "Spinner", "LiquidWaveSpinner"]
 const result = await build({
   stdin: { contents: `${await readFile(entry, "utf8")}\nexport { HydratedFaxFlow, DocumentStep, FaxDeliveryStatusStep, RecipientForm, RecipientSummary, SendConfirmation, EntryMotion, EntryGuide }; export { DocumentSummary } from "@/components/fax-flow/document-summary"; export { DocumentPreview } from "@/components/fax-flow/document-preview"; export { SummaryAction } from "@/components/fax-flow/summary-action";`, resolveDir: path.dirname(entry), loader: "tsx" },
   bundle: true, write: false, format: "esm", platform: "node", jsx: "automatic",
@@ -43,12 +43,12 @@ const result = await build({
     })
     builder.onLoad({ filter: /.*/, namespace: "stubs" }, () => ({ contents: [
       ...names.map((name) => `export const ${name} = Object.assign(()=>null,{displayName:"${name}"});`),
-      `export const useFaxSession=()=>({});`,
+      `export const useFaxSession=()=>globalThis.uploadTestSession ?? ({});`,
       `export const usePaymentThankYou=()=>({open:false,expectPayment(){},onOpenChange(){}});`,
     ].join("\n") } ))
   } }],
 })
-const { HydratedFaxFlow, DocumentStep, DocumentSummary, DocumentPreview, FaxDeliveryStatusStep, RecipientForm, RecipientSummary, SummaryAction, SendConfirmation, EntryMotion, EntryGuide } = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text + "\n//# sourceURL=upload-test-bundle.js").toString("base64")}`)
+const { FaxSheet, HydratedFaxFlow, DocumentStep, DocumentSummary, DocumentPreview, FaxDeliveryStatusStep, RecipientForm, RecipientSummary, SummaryAction, SendConfirmation, EntryMotion, EntryGuide } = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text + "\n//# sourceURL=upload-test-bundle.js").toString("base64")}`)
 
 function mount(component, initialProps) {
   const slots = []
@@ -259,7 +259,8 @@ test("picker and drop select directly, cancel is harmless, busy drop is ignored"
   assert.equal(selected.length, 2)
   view.update({ document: processing })
   assert.equal(view.find("input").props.disabled, true)
-  view.find("label").props.onDrop(drop)
+  assert.equal(view.find("label"), null, "the upload target is gone during processing")
+  view.find("input").props.onChange({ currentTarget: { files: { item: () => file }, value: "" } })
   assert.equal(selected.length, 2)
 })
 
@@ -269,7 +270,7 @@ test("ready local file exposes server page count and preview, with no re-upload"
   assert.ok(view.find("Button"))
 })
 
-test("mobile starts with upload before the guide; desktop keeps guide right and upload left", () => {
+test("initial demo stays right and upload left; selection removes both while the document stays right", () => {
   function detailsPanel(node) {
     if (!node || typeof node !== "object") return null
     if (node.props?.["data-document-details"]) return node
@@ -279,11 +280,13 @@ test("mobile starts with upload before the guide; desktop keeps guide right and 
     }
     return null
   }
-  const view = mount(DocumentStep, { document: null, storedDocument: null, file: null, selection: { status: "empty" }, upload: { status: "idle" }, maxFileBytes: 1024, maxPages: 15, howItWorks: "Guide", onSelectFile() {}, onContinue() {} })
+  const view = mount(DocumentStep, { document: null, storedDocument: null, file: null, selection: { status: "empty" }, upload: { status: "idle" }, maxFileBytes: 1024, maxPages: 15, introPreview: "Demo", onSelectFile() {}, onContinue() {} })
   assert.equal(detailsPanel(view.flush()), null)
-  assert.ok(view.findWhere((node) => node.props?.["data-guide-position"] === "inside"))
+  const intro = view.findWhere((node) => node.props?.["data-intro-preview"])
+  assert.match(intro.props.className, /md:col-start-1/)
+  assert.equal(intro.props.layoutId, undefined, "demo must not morph into the below-card explanation")
   const introMarkup = JSON.stringify(view.flush())
-  assert.ok(introMarkup.indexOf('"data-file-trigger":true') < introMarkup.indexOf('"data-guide-position":"inside"'), "mobile DOM/reading order starts with upload")
+  assert.ok(introMarkup.indexOf('"data-file-trigger":true') < introMarkup.indexOf('"data-intro-preview":true'), "mobile DOM/reading order starts with upload")
   assert.match(view.find("label").props.className, /md:col-start-2/)
   assert.equal(view.find("label").props.layout, true)
   assert.equal(view.find("label").key, "upload")
@@ -292,13 +295,15 @@ test("mobile starts with upload before the guide; desktop keeps guide right and 
   view.update({ file: sample(), selection: { status: "valid" }, upload: { status: "uploading" } })
   assert.equal(detailsPanel(view.flush()).props.layout, true)
   assert.equal(detailsPanel(view.flush()).key, "document")
-  assert.match(view.find("label").props.className, /md:col-start-1/)
-  assert.equal(view.findWhere((node) => node.props?.["data-guide-position"] === "inside"), null)
-  assert.match(detailsPanel(view.flush()).props.className, /md:col-start-2/)
+  assert.equal(view.find("label"), null)
+  assert.equal(view.findWhere((node) => node.props?.["data-intro-preview"]), null)
+  assert.match(detailsPanel(view.flush()).props.className, /md:col-start-1/)
+  const preparingPosition = detailsPanel(view.flush()).props.className
   assert.ok(view.find("input").props["aria-describedby"])
   view.update({ document: ready, upload: { status: "idle" }, recipientForm: "Phone" })
   assert.match(detailsPanel(view.flush()).props.className, /md:col-start-1/)
-  assert.equal(detailsPanel(view.flush()).key, "document", "same Motion element moves rather than remounting")
+  assert.equal(detailsPanel(view.flush()).props.className, preparingPosition, "ready document stays in the same place")
+  assert.equal(detailsPanel(view.flush()).key, "document", "same Motion element stays mounted")
   assert.equal(view.findWhere((node) => node.key === "upload"), null)
   assert.match(view.findWhere((node) => node.props?.["data-recipient-panel"]).props.className, /md:col-start-2/)
   assert.equal(view.find("Button"), null, "no extra document Continue button")
@@ -328,13 +333,13 @@ test("wave loader covers upload and preparation, retains the real file/status, a
   assert.equal(view.find("LiquidWaveSpinner"), null)
 })
 
-test("the guide has a shared layout identity inside and below the card", () => {
-  const guide = mount(EntryGuide, { inline: true, "data-guide-position": "inside", children: "Guide" })
+test("entry motion scopes layout IDs and the below-card guide keeps a stable identity", () => {
+  const guide = mount(EntryGuide, { "data-guide-position": "below", children: "Guide" })
   const before = guide.findWhere((node) => node.props?.layoutId)
   assert.equal(before.props.layout, true)
   assert.equal(before.props.initial, false)
-  assert.match(before.props.className, /md:col-start-1/)
-  guide.update({ inline: false, "data-guide-position": "below" })
+  assert.doesNotMatch(before.props.className, /md:col-start/)
+  guide.update({ children: "Updated guide" })
   const after = guide.findWhere((node) => node.props?.layoutId)
   assert.equal(after.props.layoutId, before.props.layoutId)
   assert.doesNotMatch(after.props.className, /md:col-start/)
@@ -353,18 +358,74 @@ test("panels retain presence during exits and enter with Motion, not CSS layout 
   assert.equal(view.find("AnimatePresence").props.mode, "popLayout")
 })
 
-test("guide moves below after selection and stays there through errors and restoration", () => {
+test("explanation is below from the start; demo disappears on selection and restored sessions skip it", () => {
   globalThis.fetch = () => { assert.fail("invalid selection must not upload") }
   const view = flow()
-  assert.ok(view.document().howItWorks)
-  assert.equal(view.findWhere((node) => node.props?.["data-guide-position"] === "below"), null)
+  assert.equal(view.document().introPreview.type.displayName, "FaxFlowAnimation")
+  assert.ok(view.findWhere((node) => node.props?.["data-guide-position"] === "below"))
+  assert.equal(view.find("HowItWorks").props.anchorId, "pricing")
+  assert.equal(view.find("HowItWorks").props.inline, undefined)
   view.document().onSelectFile(new File(["x"], "bad.exe"))
-  assert.equal(view.document().howItWorks, undefined)
+  assert.equal(view.document().introPreview, undefined)
   assert.ok(view.findWhere((node) => node.props?.["data-guide-position"] === "below"))
   const restored = flow(ready)
   assert.ok(restored.recipient())
-  assert.equal(restored.document().howItWorks, undefined)
+  assert.equal(restored.document().introPreview, undefined)
   assert.ok(restored.findWhere((node) => node.props?.["data-guide-position"] === "below"))
+  const preparing = flow(processing)
+  assert.equal(preparing.document().introPreview, undefined)
+  assert.ok(preparing.findWhere((node) => node.props?.["data-guide-position"] === "below"))
+})
+
+test("initial session loading includes a disabled upload, the demo, and the persistent pricing explanation", () => {
+  try {
+    globalThis.uploadTestSession = { state: { status: "loading" } }
+    const view = mount(FaxSheet, { locale: "he-IL", maxFileBytes: 1024, maxPages: 15, price: { amount: "25.00", currency: "ILS" } })
+    const step = view.find("DocumentStep").props
+    assert.equal(step.isRestoring, true)
+    assert.equal(step.introPreview.type.displayName, "FaxFlowAnimation")
+    assert.equal(step.introPreview.props.quote.amount, "25.00")
+    assert.ok(view.findWhere((node) => node.props?.["data-guide-position"] === "below"))
+    assert.equal(view.find("HowItWorks").props.anchorId, "pricing")
+    assert.equal(view.find("HowItWorks").props.inline, undefined)
+    view.unmount()
+  } finally {
+    delete globalThis.uploadTestSession
+  }
+})
+
+test("all file errors offer a guarded picker action; recoverable failures retain retry", () => {
+  const cases = [
+    { selection: { status: "invalid", message: "unsupported" }, retry: false },
+    { upload: { status: "error", message: "offline" }, retry: true },
+    { document: { ...processing, status: "failed", error: "INVALID_PDF" }, retry: false },
+    { document: { ...processing, status: "failed", error: "PROCESSING_FAILED" }, retry: true },
+    { document: { ...processing, status: "failed", error: "TOO_MANY_PAGES" }, file: null, retry: false },
+  ]
+  for (const state of cases) {
+    let opened = 0, retried = 0
+    const view = mount(DocumentStep, { document: null, storedDocument: null, file: sample(), selection: { status: "valid" }, upload: { status: "idle" }, maxFileBytes: 1024, maxPages: 15, ...state,
+      onSelectFile() { assert.fail("opening or cancelling the picker must not select/upload") }, onContinue() { retried++ } })
+    view.find("input").props.ref.current = { click() { opened++ } }
+    const replacement = () => view.findWhere((node) => node.type?.displayName === "Button" && node.props.children === "בחרו מסמך אחר")
+    const retry = () => view.findWhere((node) => node.type?.displayName === "Button" && node.props.children === "נסו שוב")
+    assert.ok(replacement())
+    assert.equal(Boolean(retry()), state.retry)
+    assert.equal(view.findWhere((node) => node.props?.["data-file-trigger"]), null)
+    assert.equal(view.findWhere((node) => node.props?.["data-intro-preview"]), null)
+    replacement().props.onClick()
+    assert.equal(opened, 1)
+    view.find("input").props.onChange({ currentTarget: { files: null, value: "" } })
+    if (state.retry) retry().props.onClick()
+    assert.equal(retried, Number(state.retry))
+    view.update({ isLocked: true })
+    assert.equal(replacement().props.disabled, true)
+    replacement().props.onClick()
+    if (state.retry) { assert.equal(retry().props.disabled, true); retry().props.onClick() }
+    assert.equal(opened, 1)
+    assert.equal(retried, Number(state.retry))
+    view.unmount()
+  }
 })
 
 test("phone save acknowledgment opens confirmation, never sends a fax", async () => {
@@ -862,11 +923,12 @@ test("payment acknowledgment uses the ready-made checkbox with a flat outline an
   assert.equal(view.find("Label").props.htmlFor, checkbox.props.id)
 })
 
-test("replacement upload prompt uses the requested imperative wording", () => {
-  const view = mount(DocumentStep, { document: processing, storedDocument: null, file: sample(), selection: { status: "valid" }, upload: { status: "idle" }, maxFileBytes: 1024, maxPages: 15, onSelectFile() {}, onContinue() {} })
-  const label = view.findWhere((node) => node.props?.["data-file-trigger"])
-  assert.match(JSON.stringify(label), /בחרו מסמך אחר/)
-  assert.doesNotMatch(JSON.stringify(label), /בחירת מסמך אחר/)
+test("failed documents have an explicit choose-another action instead of a disabled upload area", () => {
+  const view = mount(DocumentStep, { document: { ...processing, status: "failed", error: "INVALID_PDF" }, storedDocument: null, file: sample(), selection: { status: "valid" }, upload: { status: "idle" }, maxFileBytes: 1024, maxPages: 15, onSelectFile() {}, onContinue() {} })
+  const actions = view.findWhere((node) => node.props?.["data-document-recovery"])
+  assert.match(JSON.stringify(actions), /בחרו מסמך אחר/)
+  assert.doesNotMatch(JSON.stringify(actions), /בחירת מסמך אחר/)
+  assert.equal(view.findWhere((node) => node.props?.["data-file-trigger"]), null)
 })
 
 test("real rendered phone input suppresses its invalid ring; real checkbox keeps the outlined appearance", async () => {
@@ -937,7 +999,7 @@ test("saved phone panel stays mounted on the right throughout document preparati
   assert.equal(processingSummary.key, summary.key)
   assert.equal(processingSummary.props.className, summary.props.className)
   assert.equal(view.findWhere((node) => node.props?.["data-confirmation-panel"]), null)
-  assert.ok(view.findWhere((node) => node.props?.["data-file-trigger"]))
+  assert.equal(view.findWhere((node) => node.props?.["data-file-trigger"]), null)
   view.update({ document: { ...metadata, status: "failed", error: "INVALID_PDF" } })
   assert.ok(view.findWhere((node) => node.props?.["data-recipient-summary"]))
 })

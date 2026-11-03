@@ -102,12 +102,12 @@ export default function CardDeckPreview() {
       </section>
       <section id="fax-animation" className="flex scroll-mt-6 flex-col gap-3">
         <h2 className="font-mono text-sm font-semibold">Animated fax walkthrough — first draft</h2>
-        <p className="text-sm text-muted-foreground">A miniature of our upload, phone, confirmation, transmission log and payment flow replaces the initial guide in this preview only. Pause, replay or jump between chapters. The upload beside it is still a local simulation; no fax or payment is created. The homepage is unchanged.</p>
-        <UploadPreview animatedGuide />
+        <p className="text-sm text-muted-foreground">The same initial card used on the homepage: upload on the left, animation on the right, and How it works below. Selecting a file removes the demo and upload area; the document stays on the right. Local simulation only—no fax or payment is created.</p>
+        <UploadPreview showControls={false} />
       </section>
       <section id="document-upload" className="flex scroll-mt-6 flex-col gap-3">
         <h2 className="font-mono text-sm font-semibold">Immediate document upload</h2>
-        <p className="text-sm text-muted-foreground">Local simulation only. On desktop, the guide starts on the right and upload on the left; on mobile, upload comes first. Choosing a file reveals the wave loader and moves the guide below. No file leaves this page.</p>
+        <p className="text-sm text-muted-foreground">Local simulation only. Upload comes first on mobile. The animation and upload area disappear on selection; the wave loader and document appear on the right, followed by phone entry on the left. How it works always stays below. No file leaves this page.</p>
         <UploadPreview />
       </section>
       <section id="liquid-metal-payment" className="flex scroll-mt-6 flex-col gap-3">
@@ -312,7 +312,7 @@ export default function CardDeckPreview() {
   )
 }
 
-function UploadPreview({ animatedGuide = false }: { animatedGuide?: boolean }) {
+function UploadPreview({ showControls = true }: { showControls?: boolean }) {
   const attempt = useRef(0)
   const [phase, setPhase] = useState<"empty" | "uploading" | "processing" | "ready" | "error">("empty")
   const [isConfirming, setIsConfirming] = useState(false)
@@ -393,7 +393,7 @@ function UploadPreview({ animatedGuide = false }: { animatedGuide?: boolean }) {
   }
 
   return <EntryMotion>
-    {!animatedGuide ? <><div className="flex flex-wrap gap-2">
+    {showControls ? <><div className="flex flex-wrap gap-2">
       {(["empty", "uploading", "processing", "ready", "confirmation", "error", "starting", "sending", "failed", "delivered", "paid"] as const).map((state) =>
         <Button key={state} type="button" size="sm" variant="outline" onClick={() => {
           attempt.current++
@@ -436,7 +436,7 @@ function UploadPreview({ animatedGuide = false }: { animatedGuide?: boolean }) {
           upload={phase === "uploading" ? { status: "uploading" } : phase === "error" ? { status: "error", message: "לא הצלחנו להעלות את המסמך. נסו שוב." } : { status: "idle" }}
           maxFileBytes={marketConfig.fax.maxFileBytes} maxPages={marketConfig.fax.maxPages}
           previewPdfUrl={PREVIEW_PDF_URL}
-          howItWorks={phase === "empty" ? (animatedGuide ? <FaxFlowAnimation quote={QUOTE} /> : <HowItWorks price={QUOTE} inline />) : undefined}
+          introPreview={phase === "empty" ? <FaxFlowAnimation quote={QUOTE} /> : undefined}
           isLocked={isSending}
           recipientForm={phase === "ready" && !isConfirming ? (
             <RecipientForm compact isActive recipient={recipient} save={{ status: "idle" }}
@@ -452,11 +452,9 @@ function UploadPreview({ animatedGuide = false }: { animatedGuide?: boolean }) {
           onContinue={() => { if (phase === "error") void simulateSelection(file) }}
         />}
     </EntryCard>
-    {phase !== "empty" ? (
-      <EntryGuide data-guide-position="below">
-        <HowItWorks price={QUOTE} />
-      </EntryGuide>
-    ) : null}
+    <EntryGuide data-guide-position="below">
+      <HowItWorks price={QUOTE} />
+    </EntryGuide>
   </EntryMotion>
 }
 
@@ -552,7 +550,7 @@ function Deck({
           maxFileBytes={marketConfig.fax.maxFileBytes}
           maxPages={marketConfig.fax.maxPages}
           previewPdfUrl={PREVIEW_PDF_URL}
-          howItWorks={!hasDocument ? <HowItWorks price={QUOTE} inline /> : undefined}
+          introPreview={!hasDocument ? <FaxFlowAnimation quote={QUOTE} /> : undefined}
           onSelectFile={() => {}}
           onContinue={() => setActiveStep(2)}
         />

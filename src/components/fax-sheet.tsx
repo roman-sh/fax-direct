@@ -7,6 +7,7 @@ import { DocumentStep } from "@/components/fax-flow/document-step"
 import { DocumentSummary } from "@/components/fax-flow/document-summary"
 import { EntryCard, EntryGuide, EntryMotion } from "@/components/fax-flow/entry-motion"
 import { FaxDeliveryStatusStep } from "@/components/fax-flow/fax-delivery-status-step"
+import { FaxFlowAnimation } from "@/components/fax-flow/fax-flow-animation"
 import type { FaxUiLocale } from "@/components/fax-flow/fax-status-messages"
 import type { FaxStep } from "@/components/fax-flow/flow-card"
 import { PaymentCheckout } from "@/components/fax-flow/payment-checkout"
@@ -63,7 +64,7 @@ export function FaxSheet(props: FaxSheetProps) {
   if (faxSession.state.status === "loading") {
     return (
       <EntryMotion>
-      <section className="w-full max-w-6xl" aria-label="טעינת תהליך שליחת פקס">
+      <section className="flex w-full max-w-6xl flex-col gap-4" aria-label="טעינת תהליך שליחת פקס">
         <EntryCard layout className="min-h-[27rem] gap-0 py-0 shadow-xl shadow-foreground/5">
           <DocumentStep
             document={null}
@@ -73,12 +74,15 @@ export function FaxSheet(props: FaxSheetProps) {
             upload={{ status: "idle" }}
             maxFileBytes={props.maxFileBytes}
             maxPages={props.maxPages}
-            howItWorks={<HowItWorks price={props.price} inline anchorId="pricing" />}
+            introPreview={<FaxFlowAnimation quote={props.price} />}
             isRestoring
             onSelectFile={() => {}}
             onContinue={() => {}}
           />
         </EntryCard>
+        <EntryGuide data-guide-position="below">
+          <HowItWorks price={props.price} anchorId="pricing" />
+        </EntryGuide>
       </section>
       </EntryMotion>
     )
@@ -441,7 +445,7 @@ function HydratedFaxFlow({
             maxPages={maxPages}
             onSelectFile={handleFileSelection}
             onContinue={handleDocumentContinue}
-            howItWorks={!hasStarted ? <HowItWorks price={price} inline anchorId="pricing" /> : undefined}
+            introPreview={!hasStarted ? <FaxFlowAnimation quote={price} /> : undefined}
             isLocked={isSubmitting || recipientSave.state.status === "saving"}
             recipientForm={readyDocument && !canReview ? (
               <RecipientForm
@@ -491,11 +495,9 @@ function HydratedFaxFlow({
         )}
       </EntryCard>
       <PaymentThankYouDialog open={paymentThankYou.open} onOpenChange={paymentThankYou.onOpenChange} />
-      {hasStarted ? (
-        <EntryGuide data-guide-position="below">
-          <HowItWorks price={price} anchorId="pricing" />
-        </EntryGuide>
-      ) : null}
+      <EntryGuide data-guide-position="below">
+        <HowItWorks price={price} anchorId="pricing" />
+      </EntryGuide>
     </section>
     </EntryMotion>
   )

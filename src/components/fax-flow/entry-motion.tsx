@@ -6,7 +6,7 @@ import { LayoutGroup, MotionConfig, motion } from "motion/react"
 import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 
-// One timing curve for the card, its panels, and the guide travelling below it.
+// One timing curve for the card and its panels; the guide stays below it.
 export const ENTRY_LAYOUT_TRANSITION = {
   type: "tween",
   duration: 0.6,
