@@ -8,6 +8,7 @@ import {
   getFaxSnapshotFingerprint,
   type FaxMessageFormatters,
 } from "@/components/fax-flow/fax-status-messages"
+import { takeZeroPageDelayNotice } from "@/components/fax-flow/zero-page-delay-storage"
 import { FAX_STATUS } from "@/shared/session/fax-session-status"
 import type { FaxSessionFax } from "@/shared/session/fax-session.types"
 
@@ -25,7 +26,8 @@ let nextEntryId = 0
  * status card. The poller rebroadcasts identical snapshots every ten seconds;
  * a repeated fingerprint refreshes nothing visible, so no duplicate lines
  * appear. The feed is never persisted — after a refresh it reseeds from the
- * current authoritative snapshot only.
+ * current authoritative snapshot only. The zero-page delay timer and its
+ * once-per-attempt flag are kept separately in sessionStorage.
  *
  * Page progress and status transitions are recorded independently. A provider
  * snapshot can therefore append two lines when it both advances the page count
@@ -33,11 +35,14 @@ let nextEntryId = 0
  */
 export function useFaxActivityLog(
   fax: FaxSessionFax | null,
-  formatters: FaxMessageFormatters
+  formatters: FaxMessageFormatters,
+  beat = 0,
+  delayScope?: string
 ): FaxActivityEntry[] {
   const [entries, setEntries] = useState<FaxActivityEntry[]>([])
   const lastFingerprintRef = useRef<string | null>(null)
   const previousFaxRef = useRef<FaxSessionFax | null>(null)
+  const lastDelayBeatRef = useRef(0)
 
   useEffect(() => {
     const fingerprint = getFaxSnapshotFingerprint(fax)
@@ -100,6 +105,20 @@ export function useFaxActivityLog(
       [...previous, ...newEntries].slice(-MAX_VISIBLE_ENTRIES)
     )
   }, [fax, formatters])
+
+  // Repeated identical snapshots still check elapsed time. Local edits and
+  // reconnect downtime cannot trigger this: only a new socket beat can.
+  useEffect(() => {
+    if (!delayScope || beat <= 0 || beat === lastDelayBeatRef.current) return
+    lastDelayBeatRef.current = beat
+    if (!takeZeroPageDelayNotice(delayScope, fax)) return
+
+    const entry = {
+      id: nextEntryId++,
+      message: String(formatters.progressStatusToMessageMap.sendingDelay.format()),
+    }
+    setEntries((previous) => [...previous, entry].slice(-MAX_VISIBLE_ENTRIES))
+  }, [beat, fax, delayScope, formatters])
 
   return entries
 }

@@ -41,8 +41,10 @@ type FaxDeliveryStatusStepProps = {
   recipientSummary: string
   pageCount: number | null
   locale: FaxUiLocale
-  /** Snapshot counter retained for callers; the visual sweep is disabled. */
+  /** Counts fresh socket snapshots, including identical progress updates. */
   beat: number
+  /** Document and recipient identify this tab's persisted delay notice. */
+  delayScope?: string
   retryState: FaxRetryState
   isStartingNewFax: boolean
   onRetry: () => void
@@ -78,6 +80,8 @@ export function FaxDeliveryStatusStep({
   recipientSummary,
   pageCount,
   locale,
+  beat,
+  delayScope,
   retryState,
   isStartingNewFax,
   onRetry,
@@ -94,7 +98,7 @@ export function FaxDeliveryStatusStep({
     () => createFaxMessageFormatters(locale),
     [locale]
   )
-  const entries = useFaxActivityLog(fax, formatters)
+  const entries = useFaxActivityLog(fax, formatters, beat, delayScope)
   const presentation = getDeliveryPresentation(fax)
   const isFailed = fax?.status === FAX_STATUS.FAILED
   // A failed fax keeps retry and editing actions in the current session.

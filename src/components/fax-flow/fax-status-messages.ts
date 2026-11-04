@@ -21,6 +21,7 @@ export type FaxProgressMessageKey =
   | "submissionAccepted"
   | "queued"
   | "sendingConnecting"
+  | "sendingDelay"
   | "sendingProgress"
   | "finalizing"
   | "serviceDelayed"
@@ -54,6 +55,7 @@ const TEMPLATES_BY_LOCALE: Record<FaxUiLocale, FaxMessageTemplates> = {
       // what lets finalizing and DELIVERY_UNCONFIRMED say every page went
       // without claiming any of it arrived. This line opens that stretch.
       sendingConnecting: "העברת המסמך מתבצעת כעת.",
+      sendingDelay: "השליחה אורכת יותר זמן מהרגיל. ייתכן שיש קושי בחיבור לפקס של הנמען. אנחנו ממשיכים לנסות.",
       sendingProgress: `{pagesSent, plural,
         =1 {נשלח עמוד {pagesSent} מתוך {pagesSubmitted}.}
         =2 {נשלחו {pagesSent} עמודים מתוך {pagesSubmitted}.}
@@ -99,6 +101,7 @@ const TEMPLATES_BY_LOCALE: Record<FaxUiLocale, FaxMessageTemplates> = {
       submissionAccepted: "The fax delivery request was accepted.",
       queued: "The document is queued for delivery.",
       sendingConnecting: "The document is being transmitted now.",
+      sendingDelay: "Delivery is taking longer than usual. There may be difficulty connecting to the recipient’s fax machine. We’re continuing to try.",
       sendingProgress: `{pagesSent, plural,
         one {Sent # page of {pagesSubmitted}.}
         other {Sent # of {pagesSubmitted} pages.}

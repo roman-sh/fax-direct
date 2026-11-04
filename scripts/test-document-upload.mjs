@@ -38,7 +38,7 @@ const result = await build({
     builder.onResolve({ filter: /^react$/ }, () => ({ path: "react", namespace: "hooks" }))
     builder.onLoad({ filter: /.*/, namespace: "hooks" }, () => ({ contents: `export const useState=(...a)=>globalThis.uploadTestHooks.state(...a); export const useRef=(...a)=>globalThis.uploadTestHooks.ref(...a); export const useEffect=(...a)=>globalThis.uploadTestHooks.effect(...a); export const useMemo=(...a)=>globalThis.uploadTestHooks.memo(...a); export const useId=()=>globalThis.uploadTestHooks.id();` }))
     builder.onResolve({ filter: /^lucide-react$|^@\/components\// }, (args) => {
-      if (/\/(use-document-selection|use-document-upload|document-step|document-summary|document-preview|document-details|fax-delivery-status-step|fax-status-messages|use-fax-activity-log|recipient-step|recipient-summary|summary-action|send-confirmation|use-recipient-save|use-fax-send|use-fax-retry|entry-motion)$/.test(args.path)) return
+      if (/\/(use-document-selection|use-document-upload|document-step|document-summary|document-preview|document-details|fax-delivery-status-step|fax-status-messages|use-fax-activity-log|zero-page-delay-storage|recipient-step|recipient-summary|summary-action|send-confirmation|use-recipient-save|use-fax-send|use-fax-retry|entry-motion)$/.test(args.path)) return
       return { path: args.path, namespace: "stubs" }
     })
     builder.onLoad({ filter: /.*/, namespace: "stubs" }, () => ({ contents: [

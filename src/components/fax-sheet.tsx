@@ -22,6 +22,7 @@ import { useFaxSend } from "@/components/fax-flow/use-fax-send"
 import { useFaxSession } from "@/components/fax-flow/use-fax-session"
 import { usePaymentThankYou } from "@/components/fax-flow/use-payment-thank-you"
 import { useRecipientSave } from "@/components/fax-flow/use-recipient-save"
+import { resetZeroPageDelay } from "@/components/fax-flow/zero-page-delay-storage"
 import { HowItWorks } from "@/components/how-it-works"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -57,6 +58,7 @@ export function FaxSheet(props: FaxSheetProps) {
     setIsStartingNewFax(false)
 
     if (started) {
+      resetZeroPageDelay()
       setGeneration((current) => current + 1)
     }
   }
@@ -393,6 +395,7 @@ function HydratedFaxFlow({
     }
     sendRequestPending.current = true
     try {
+      resetZeroPageDelay()
       const accepted = await faxRetry.retry()
       if (accepted) {
         setIsEditingFailedFax(false)
@@ -416,6 +419,7 @@ function HydratedFaxFlow({
 
     sendRequestPending.current = true
     try {
+      resetZeroPageDelay()
       const accepted = await faxSend.send()
       if (accepted) {
         setIsDeliveryRequested(true)
@@ -481,6 +485,9 @@ function HydratedFaxFlow({
               pageCount={pageCount}
               locale={locale}
               beat={beat}
+              delayScope={session.document && session.recipient
+                ? JSON.stringify([session.document.objectKey, session.recipient.e164])
+                : undefined}
               retryState={faxRetry.state}
               isStartingNewFax={isStartingNewFax}
               onRetry={() => void handleFaxRetry()}
