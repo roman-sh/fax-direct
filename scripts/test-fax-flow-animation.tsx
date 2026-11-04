@@ -131,7 +131,7 @@ test("animated guide contains only the card and logo, with accessible playback b
   for (const beat of FAX_DEMO_BEATS) assert.ok(!html.includes(beat.caption), "no caption beneath the card")
 })
 
-test("miniature has a restrained noninteractive 3D tilt without changing stage dimensions", () => {
+test("miniature keeps its fixed 3D tilt on a plain CSS wrapper outside Motion", async () => {
   const html = renderToStaticMarkup(<FaxFlowAnimation quote={quote} />)
   const illustration = html.match(/<div[^>]*data-demo-illustration="true"[^>]*>/)?.[0] ?? ""
   assert.match(illustration, /pointer-events-none select-none/)
@@ -139,6 +139,9 @@ test("miniature has a restrained noninteractive 3D tilt without changing stage d
   assert.match(illustration, /rotateZ\(-4deg\)/)
   assert.match(illustration, /rotateY\(8deg\)/)
   assert.match(illustration, /scale\(0\.86\)/)
+  const source = await readFile(new URL("../src/components/fax-flow/fax-flow-animation.tsx", import.meta.url), "utf8")
+  assert.match(source, /<div aria-hidden="true" data-demo-illustration/)
+  assert.doesNotMatch(source, /<motion\.div[^>]*data-demo-illustration/)
   for (const index of FAX_DEMO_BEATS.keys()) {
     assert.doesNotMatch(renderBeat(index), /data-demo-label|הדגמת שליחה/)
   }

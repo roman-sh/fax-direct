@@ -63,15 +63,15 @@ export function FaxFlowAnimation({ quote }: { quote: FaxSessionQuote }) {
       <LayoutGroup id={id}>
         <MotionConfig transition={ENTRY_LAYOUT_TRANSITION}>
           <div role="img" aria-label="הדגמה: העלאת מסמך, הזנת מספר פקס, אישור ושליחה, מעקב ביומן השידור ותשלום רק לאחר מסירה מוצלחת.">
-            {/* The transform is visual only: the same fixed layout height is
-                retained, with room for the angled corners inside the card. */}
-            <motion.div aria-hidden="true" data-demo-illustration
+            {/* Keep the fixed tilt outside Motion's layout measurements so
+                it cannot be temporarily reset while the inner panels move. */}
+            <div aria-hidden="true" data-demo-illustration
               className="pointer-events-none select-none"
-              style={{ rotateZ: -4, rotateY: 8, scale: 0.86, transformPerspective: 1200 }}>
+              style={{ transform: "perspective(1200px) scale(0.86) rotateY(8deg) rotateZ(-4deg)" }}>
               {/* A fresh scene tree also resets Motion's progress values;
                   the new loop must never interpolate back from 100%. */}
               <FaxAnimationScene key={Math.floor(elapsed / FAX_DEMO_DURATION)} frame={frame} quote={quote} />
-            </motion.div>
+            </div>
           </div>
         </MotionConfig>
       </LayoutGroup>
