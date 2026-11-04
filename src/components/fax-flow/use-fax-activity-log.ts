@@ -23,11 +23,11 @@ let nextEntryId = 0
 
 /**
  * Maintains the bounded, presentation-only activity history for the delivery
- * status card. The poller rebroadcasts identical snapshots every ten seconds;
- * a repeated fingerprint refreshes nothing visible, so no duplicate lines
- * appear. The feed is never persisted — after a refresh it reseeds from the
- * current authoritative snapshot only. The zero-page delay timer and its
- * once-per-attempt flag are kept separately in sessionStorage.
+ * status card. Fresh socket snapshots publish a message even when progress is
+ * unchanged. An identical last line is replaced, not duplicated, so its new
+ * ID restarts the flying-letter entrance. The feed is never persisted; after a
+ * refresh it reseeds from the current authoritative snapshot only. The delay
+ * timer and its once-per-attempt flag are kept separately in sessionStorage.
  *
  * Page progress and status transitions are recorded independently. A provider
  * snapshot can therefore append two lines when it both advances the page count
@@ -42,12 +42,15 @@ export function useFaxActivityLog(
   const [entries, setEntries] = useState<FaxActivityEntry[]>([])
   const lastFingerprintRef = useRef<string | null>(null)
   const previousFaxRef = useRef<FaxSessionFax | null>(null)
-  const lastDelayBeatRef = useRef(0)
+  const lastBeatRef = useRef(0)
 
   useEffect(() => {
     const fingerprint = getFaxSnapshotFingerprint(fax)
+    const isFreshSnapshot = beat > 0 && beat !== lastBeatRef.current
+    lastBeatRef.current = beat
+    const isUnchanged = lastFingerprintRef.current === fingerprint
 
-    if (lastFingerprintRef.current === fingerprint) {
+    if (isUnchanged && !isFreshSnapshot) {
       return
     }
 
@@ -55,6 +58,10 @@ export function useFaxActivityLog(
 
     lastFingerprintRef.current = fingerprint
     previousFaxRef.current = fax
+
+    // Settled results and the pre-submission placeholder have no heartbeat.
+    if (isUnchanged && (!fax || fax.status === FAX_STATUS.DELIVERED ||
+      fax.status === FAX_STATUS.FAILED)) return
 
     if (fax?.status === FAX_STATUS.FAILED && fax.error === null) {
       console.error("Invalid fax snapshot: status is 'failed' but error is null.")
@@ -79,21 +86,14 @@ export function useFaxActivityLog(
       )
     }
 
-    const statusChanged = fax?.status !== previousFax?.status
-
-    if (!fax) {
-      messages.push(formatFaxSnapshotMessage(fax, formatters))
-    } else if (
-      statusChanged &&
-      // A progress line already communicates that transmission is underway;
-      // do not duplicate it when the first sending snapshot includes a page.
-      !(fax.status === FAX_STATUS.SENDING && pagesAdvanced)
-    ) {
+    // Every fresh snapshot supplies the current message. A sending snapshot
+    // with a newly sent page already has that message in the progress line.
+    if (!(fax?.status === FAX_STATUS.SENDING && pagesAdvanced)) {
       messages.push(formatFaxSnapshotMessage(fax, formatters))
     }
 
-    if (!messages.length) {
-      return
+    if (isFreshSnapshot && delayScope && takeZeroPageDelayNotice(delayScope, fax)) {
+      messages.push(String(formatters.progressStatusToMessageMap.sendingDelay.format()))
     }
 
     const newEntries = messages.map((message) => ({
@@ -101,24 +101,15 @@ export function useFaxActivityLog(
       message,
     }))
 
-    setEntries((previous) =>
-      [...previous, ...newEntries].slice(-MAX_VISIBLE_ENTRIES)
-    )
-  }, [fax, formatters])
-
-  // Repeated identical snapshots still check elapsed time. Local edits and
-  // reconnect downtime cannot trigger this: only a new socket beat can.
-  useEffect(() => {
-    if (!delayScope || beat <= 0 || beat === lastDelayBeatRef.current) return
-    lastDelayBeatRef.current = beat
-    if (!takeZeroPageDelayNotice(delayScope, fax)) return
-
-    const entry = {
-      id: nextEntryId++,
-      message: String(formatters.progressStatusToMessageMap.sendingDelay.format()),
-    }
-    setEntries((previous) => [...previous, entry].slice(-MAX_VISIBLE_ENTRIES))
-  }, [beat, fax, delayScope, formatters])
+    setEntries((previous) => {
+      const next = [...previous]
+      for (const entry of newEntries) {
+        if (next.at(-1)?.message === entry.message) next.pop()
+        next.push(entry)
+      }
+      return next.slice(-MAX_VISIBLE_ENTRIES)
+    })
+  }, [fax, formatters, beat, delayScope])
 
   return entries
 }

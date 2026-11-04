@@ -31,25 +31,27 @@ export function EntryMotion({ children }: { children: ReactNode }) {
 /** The same shared element in the card and underneath it, not two fade-ins. */
 export function EntryGuide({
   inline = false,
+  animateLayout = true,
   children,
   ...props
 }: {
   inline?: boolean
+  animateLayout?: boolean
   children: ReactNode
   "data-guide-position": "inside" | "below"
 }) {
   return (
     <motion.div
       {...props}
-      layout
-      layoutId="how-it-works"
+      layout={animateLayout}
+      layoutId={animateLayout ? "how-it-works" : undefined}
       initial={false}
       className={cn(
         "relative z-30 min-w-0",
         inline && "md:col-start-1 md:row-start-1"
       )}
     >
-      <motion.div layout="position" className="h-full">
+      <motion.div layout={animateLayout ? "position" : false} className="h-full">
         {children}
       </motion.div>
     </motion.div>

@@ -12,7 +12,7 @@ import { renderToString } from "react-dom/server"
 
 const root = path.resolve(import.meta.dirname, "..")
 const entry = path.join(root, "src/components/fax-sheet.tsx")
-const names = ["CheckCircle2", "Clock", "FilePlus2", "RotateCcw", "DeliveryConfirmationPopover", "CircleAlert", "CreditCard", "Eye", "FileText", "Phone", "Pencil", "Send", "ArrowLeft", "ArrowRight", "ExternalLink", "Upload", "CardHeading", "ViewerDialog", "ViewerDialogHeader", "PaymentCheckout", "PaymentThankYouDialog", "FaxFlowAnimation", "HowItWorks", "PaymentMethodBadges", "Checkbox", "Label", "Button", "Card", "CardContent", "Input", "Spinner", "LiquidWaveSpinner"]
+const names = ["CheckCircle2", "Clock", "FilePlus2", "RotateCcw", "DeliveryConfirmationPopover", "FaxLogMessage", "CircleAlert", "CreditCard", "Eye", "FileText", "Phone", "Pencil", "Send", "ArrowLeft", "ArrowRight", "ExternalLink", "Upload", "CardHeading", "ViewerDialog", "ViewerDialogHeader", "PaymentCheckout", "PaymentThankYouDialog", "FaxFlowAnimation", "HowItWorks", "PaymentMethodBadges", "Checkbox", "Label", "Button", "Card", "CardContent", "Input", "Spinner", "LiquidWaveSpinner"]
 const result = await build({
   stdin: { contents: `${await readFile(entry, "utf8")}\nexport { HydratedFaxFlow, DocumentStep, FaxDeliveryStatusStep, RecipientForm, RecipientSummary, SendConfirmation, EntryMotion, EntryGuide }; export { DocumentSummary } from "@/components/fax-flow/document-summary"; export { DocumentPreview } from "@/components/fax-flow/document-preview"; export { SummaryAction } from "@/components/fax-flow/summary-action";`, resolveDir: path.dirname(entry), loader: "tsx" },
   bundle: true, write: false, format: "esm", platform: "node", jsx: "automatic",
@@ -1242,7 +1242,7 @@ function deliveryPreview(fax = null, additionalProps = {}) {
   })
 }
 
-test("entry and delivery share Motion identities; status expands left and follows summaries on mobile", () => {
+test("entry keeps shared Motion identities while delivery layout is static and responsive", () => {
   const entry = mount(DocumentStep, { document: ready, storedDocument: ready, file: null,
     selection: { status: "empty" }, upload: { status: "idle" }, recipientSummary: "phone", confirmation: "confirm",
     maxFileBytes: 1024, maxPages: 15, onSelectFile() {}, onContinue() {},
@@ -1250,16 +1250,21 @@ test("entry and delivery share Motion identities; status expands left and follow
   const delivery = deliveryPreview()
   for (const id of ["fax-entry-panels", "fax-document", "fax-recipient"]) {
     assert.equal(entry.findWhere(node => node.props?.layoutId === id).props.layout, true)
-    assert.equal(delivery.findWhere(node => node.props?.layoutId === id).props.layout, true)
+    assert.equal(delivery.findWhere(node => node.props?.layoutId === id), null)
   }
   const grid = delivery.findWhere(node => node.props?.["data-entry-layout"] === "delivery")
+  assert.equal(grid.type, "div")
+  assert.equal(grid.props.layout, undefined)
   assert.match(grid.props.className, /md:grid-cols-\[minmax\(0,1fr\)_minmax\(0,2fr\)\]/)
   const panels = [grid.props.children].flat(Infinity).filter(Boolean)
     .flatMap(node => node.type === "fragment" ? node.props.children : node)
-  assert.equal(panels[0].props.layoutId, "fax-document")
-  assert.equal(panels[1].props.layoutId, "fax-recipient")
+  assert.ok(panels[0].props["data-delivery-document"] !== undefined)
+  assert.ok(panels[1].props["data-delivery-recipient"] !== undefined)
   assert.ok(panels[2].props["data-transmission-panel"] !== undefined)
   assert.match(panels[2].props.className, /md:col-start-2/)
+  assert.equal(panels[2].props.layout, undefined)
+  assert.deepEqual(panels[2].props.initial, { opacity: 0 })
+  assert.deepEqual(panels[2].props.animate, { opacity: 1 })
   assert.equal(delivery.find("DocumentDetails"), null, "do not duplicate the attachment in the status panel")
 })
 
@@ -1281,6 +1286,26 @@ test("delivery retains snapshot-driven progress, activity history, payment and c
   assert.deepEqual(view.find("FaxActivityLog").props.entries, entries, "identical payment snapshots do not duplicate log entries")
   assert.ok(view.findWhere(node => node.props?.children === "שולם"))
   assert.ok(view.find("CardHeading").props.actions.props.onClick, "paid delivery offers New fax")
+})
+
+test("fresh identical snapshots replay only the latest flying message without duplicating history", () => {
+  const fax = { status: "sending", pagesSent: 0, pagesSubmitted: 2, error: null }
+  const view = deliveryPreview(fax)
+  const activity = () => view.find("FaxActivityLog")
+  const initial = activity().props.entries
+  view.update({ fax: { ...fax }, beat: 1 })
+  const repeated = activity().props.entries
+  assert.equal(repeated.length, initial.length)
+  assert.equal(repeated.at(-1).message, initial.at(-1).message)
+  assert.notEqual(repeated.at(-1).id, initial.at(-1).id, "a new row key restarts the entrance")
+  const log = mount(activity().type, activity().props)
+  assert.equal(log.find("FaxLogMessage").props.message, repeated.at(-1).message)
+  assert.equal(log.find("FaxLogMessage").props.dir, "rtl")
+  view.update({ fax: { ...fax, pagesSent: 1 }, beat: 2 })
+  const advanced = activity().props.entries
+  assert.equal(advanced.length, repeated.length + 1)
+  assert.equal(advanced[0].id, repeated[0].id, "existing rows keep their keys and do not replay")
+  assert.equal(deliveryPreview(fax, { locale: "en-US" }).find("FaxActivityLog").props.dir, "ltr")
 })
 
 test("progress aligns only its left edge to the centered log and has square ends", () => {

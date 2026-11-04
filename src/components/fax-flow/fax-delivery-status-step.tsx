@@ -14,6 +14,7 @@ import {
 
 import { DocumentDetails } from "@/components/fax-flow/document-details"
 import { DeliveryConfirmationPopover } from "@/components/fax-flow/delivery-confirmation-popover"
+import { FaxLogMessage } from "@/components/fax-flow/fax-log-message"
 import {
   createFaxMessageFormatters,
   formatFaxSnapshotMessage,
@@ -158,9 +159,7 @@ export function FaxDeliveryStatusStep({
           !summaries && isDelivered && "py-3"
         )}
       >
-        <motion.div
-          layout
-          layoutId="fax-entry-panels"
+        <div
           dir="rtl"
           data-entry-layout="delivery"
           className={cn(
@@ -169,19 +168,18 @@ export function FaxDeliveryStatusStep({
           )}
         >
           {summaries ? <>
-            <motion.div layout layoutId="fax-document" data-delivery-document
+            <div data-delivery-document
               className="relative min-w-0 self-start md:col-start-1 md:row-start-1">
-              <motion.div layout="position">{summaries.document}</motion.div>
-            </motion.div>
-            <motion.div layout layoutId="fax-recipient" data-delivery-recipient
+              {summaries.document}
+            </div>
+            <div data-delivery-recipient
               className="relative min-w-0 self-start md:col-start-1 md:row-start-2">
-              <motion.div layout="position">{summaries.recipient}</motion.div>
-            </motion.div>
+              {summaries.recipient}
+            </div>
           </> : null}
           <motion.div
-            layout="position"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
             transition={{ opacity: { duration: 0.3, delay: 0.2 } }}
             data-transmission-panel
             className={cn(
@@ -229,9 +227,9 @@ export function FaxDeliveryStatusStep({
                 />
               )}
             </div>
-            <FaxActivityLog entries={entries} />
+            <FaxActivityLog entries={entries} dir={locale === "he-IL" ? "rtl" : "ltr"} />
           </motion.div>
-        </motion.div>
+        </div>
       </CardContent>
     </>
   )
@@ -606,7 +604,10 @@ function FaxPageProgress({
   )
 }
 
-function FaxActivityLog({ entries }: { entries: FaxActivityEntry[] }) {
+function FaxActivityLog({ entries, dir }: {
+  entries: FaxActivityEntry[]
+  dir: "rtl" | "ltr"
+}) {
   const scrollRef = useRef<HTMLOListElement>(null)
   const isPinnedToLatestRef = useRef(true)
   const isEmpty = entries.length === 0
@@ -687,7 +688,7 @@ function FaxActivityLog({ entries }: { entries: FaxActivityEntry[] }) {
               >
                 ›
               </span>
-              <span className="min-w-0">{entry.message}</span>
+              <FaxLogMessage message={entry.message} dir={dir} />
             </li>
           )
         })}

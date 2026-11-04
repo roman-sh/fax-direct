@@ -437,7 +437,7 @@ function HydratedFaxFlow({
       aria-label="תצוגת תהליך שליחת פקס"
       data-fax-step={activeStep}
     >
-      <EntryCard layout className="min-h-[27rem] gap-0 py-0 shadow-xl shadow-foreground/5">
+      <EntryCard layout={!isShowingDelivery} className="min-h-[27rem] gap-0 py-0 shadow-xl shadow-foreground/5">
         {!isShowingDelivery ? (
           <DocumentStep
             document={displayedDocument}
@@ -502,7 +502,7 @@ function HydratedFaxFlow({
         )}
       </EntryCard>
       <PaymentThankYouDialog open={paymentThankYou.open} onOpenChange={paymentThankYou.onOpenChange} />
-      <EntryGuide data-guide-position="below">
+      <EntryGuide animateLayout={!isShowingDelivery} data-guide-position="below">
         <HowItWorks price={price} anchorId="pricing" />
       </EntryGuide>
     </section>

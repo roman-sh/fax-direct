@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { CreditCard, FileText, Phone, Send } from "lucide-react"
 
 import marketConfig from "../../../../config/market.il.json"
+import { HeartbeatPreview } from "@/app/dev/heartbeat-preview"
 
 import { PreviewCase, PreviewPage, useLocalStep } from "@/app/dev/_preview"
 import { DocumentStep } from "@/components/fax-flow/document-step"
@@ -96,6 +97,7 @@ export default function CardDeckPreview() {
       title="Card stack"
       intro="Immediate upload comes first, followed by payment, confirmation, and delivery previews. All actions here are local simulations."
     >
+      <HeartbeatPreview />
       <section id="payment-thank-you" className="flex scroll-mt-6 flex-col gap-3">
         <h2 className="font-mono text-sm font-semibold">Payment thank-you modal</h2>
         <p className="text-sm text-muted-foreground"><a href="/dev/payment-thank-you" className="font-medium text-brand underline underline-offset-4">Open the standalone thank-you preview</a> to refine it without running checkout or changing payment flags.</p>
