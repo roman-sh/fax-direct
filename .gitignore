@@ -58,6 +58,9 @@ next-env.d.ts
 # editor scratch
 .cursor
 
+# Local monitoring project
+/faxonline-monitor/
+
 # Cloudflare Workers Observability read token, for querying past logs.
 # See README, "Reading production logs".
 .cf-observability-token
