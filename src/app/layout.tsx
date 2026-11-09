@@ -4,6 +4,7 @@ import Script from "next/script"
 import "./globals.css"
 
 const CLARITY_PROJECT_ID = "yiv1jo1r8b"
+const GOOGLE_ADS_TAG_ID = "AW-18341849674"
 
 const notoHebrew = Noto_Sans_Hebrew({
   variable: "--font-noto-hebrew",
@@ -50,13 +51,33 @@ export default function RootLayout({
         <link rel="icon" href="/symbol.png" type="image/png" sizes="96x96" />
         <link rel="icon" href="/symbol.svg" type="image/svg+xml" sizes="any" />
         {process.env.NODE_ENV === "production" ? (
-          <Script id="microsoft-clarity" strategy="afterInteractive">
-            {`(function(c,l,a,r,i,t,y){
-              c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-              t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-              y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-            })(window,document,"clarity","script","${CLARITY_PROJECT_ID}");`}
-          </Script>
+          <>
+            {/* The dev Worker also uses a production build. Check the hostname
+                before loading either tracker so test traffic stays excluded. */}
+            <Script id="google-ads" strategy="afterInteractive">
+              {`(function(){
+                if (window.location.hostname !== "fax.direct") return;
+                if (document.getElementById("google-ads-library")) return;
+                window.dataLayer = window.dataLayer || [];
+                window.gtag = window.gtag || function(){window.dataLayer.push(arguments);};
+                window.gtag('js', new Date());
+                window.gtag('config', '${GOOGLE_ADS_TAG_ID}');
+                var script = document.createElement('script');
+                script.id = "google-ads-library";
+                script.async = true;
+                script.src = "https://www.googletagmanager.com/gtag/js?id=${GOOGLE_ADS_TAG_ID}";
+                document.head.appendChild(script);
+              })();`}
+            </Script>
+            <Script id="microsoft-clarity" strategy="afterInteractive">
+              {`(function(c,l,a,r,i,t,y){
+                if (c.location.hostname !== "fax.direct") return;
+                c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+                t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+                y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+              })(window,document,"clarity","script","${CLARITY_PROJECT_ID}");`}
+            </Script>
+          </>
         ) : null}
       </head>
       <body className="antialiased">{children}</body>
