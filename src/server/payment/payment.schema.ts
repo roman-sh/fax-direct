@@ -14,10 +14,10 @@ import {
 export const paymentTable = sqliteTable(
   "payments",
   {
-    /** Fax Direct session and PayMe transaction identifier. */
-    sessionId: text("session_id").primaryKey(),
+    /** Fax Direct session that owns this sale; multiple sales may share it. */
+    sessionId: text("session_id").notNull(),
     /** Unique sale identifier assigned by PayMe. */
-    payMeSaleId: text("payme_sale_id").notNull().unique(),
+    payMeSaleId: text("payme_sale_id").primaryKey(),
     /** Numeric sale code assigned by PayMe. */
     payMeSaleCode: integer("payme_sale_code").notNull(),
     /** Hosted PayMe page displayed to the customer. */

@@ -99,7 +99,7 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
       throw error
     }
 
-    // D1 persistence is safe to replay: the session primary key makes a repeat
+    // D1 persistence is safe to replay: the sale primary key makes a repeat
     // insert a no-op while this Workflow continues with its cached PayMe sale.
     await step.do("save-payment-to-d1", async () => {
       await new PaymentRepository(this.env.APP_DATABASE).create({
@@ -129,7 +129,10 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
     )
 
     await step.do("mark-payment-paid", async () => {
-      await new PaymentRepository(this.env.APP_DATABASE).markPaid(sessionId)
+      await new PaymentRepository(this.env.APP_DATABASE).markPaid(
+        sale.payMeSaleId,
+        sessionId
+      )
     })
 
     await step.do("publish-payment-paid", async () => {

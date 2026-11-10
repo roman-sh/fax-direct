@@ -50,37 +50,30 @@ export class PaymentRepository {
 
   /** Stores one successfully created PayMe sale with pending status. */
   async create(payment: CreatePayment): Promise<void> {
-    // Another Pay attempt replaces a failed sale. Pending and paid rows remain
-    // unchanged, so a repeated Workflow step cannot replace an active payment.
+    // A replayed durable step must not replace or reset an existing sale.
     await this.db
       .insert(paymentTable)
       .values(payment)
-      .onConflictDoUpdate({
-        target: paymentTable.sessionId,
-        set: {
-          ...payment,
-          status: PAYMENT_STATUS.pending,
-          updatedAt: sql`CURRENT_TIMESTAMP`,
-        },
-        setWhere: eq(paymentTable.status, PAYMENT_STATUS.failed),
-      })
+      .onConflictDoNothing({ target: paymentTable.payMeSaleId })
       .run()
   }
 
-  /** Marks a stored sale paid and rejects callbacks for unknown sessions. */
-  async markPaid(sessionId: string): Promise<void> {
+  /** Marks one stored sale paid and rejects unknown sale IDs. */
+  async markPaid(payMeSaleId: string, sessionId: string): Promise<void> {
     const record = await this.db
       .update(paymentTable)
       .set({
         status: PAYMENT_STATUS.paid,
         updatedAt: sql`CURRENT_TIMESTAMP`,
       })
-      .where(eq(paymentTable.sessionId, sessionId))
-      .returning({ sessionId: paymentTable.sessionId })
+      .where(eq(paymentTable.payMeSaleId, payMeSaleId))
+      .returning({ payMeSaleId: paymentTable.payMeSaleId })
       .get()
 
     if (!record) {
-      throw new Error(`Payment session ${sessionId} was not found.`)
+      throw new Error(
+        `Payment sale ${payMeSaleId} for session ${sessionId} was not found.`
+      )
     }
   }
 }
