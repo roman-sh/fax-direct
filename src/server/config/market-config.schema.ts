@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { paymentMethodSchema } from "@/shared/payment/payment-method"
+
 export const marketConfigSchema = z
   .object({
     fax: z
@@ -12,6 +14,7 @@ export const marketConfigSchema = z
       .object({
         productName: z.string().min(1),
         language: z.string().min(1),
+        methods: z.array(paymentMethodSchema).min(1),
       })
       .strict(),
     price: z

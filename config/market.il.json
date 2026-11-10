@@ -5,7 +5,8 @@
   },
   "payment": {
     "productName": "שליחת פקס",
-    "language": "he"
+    "language": "he",
+    "methods": ["bit", "multi"]
   },
   "price": {
     "amount": "25.00",
