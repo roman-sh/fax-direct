@@ -4,44 +4,53 @@
  * The endpoint only starts the durable payment Workflow. Provider work
  * continues asynchronously after this request is accepted.
  */
+import { z } from "zod"
+
+import { getMarketConfig } from "@/server/config/market-config.service"
 import { startFaxPayment } from "@/server/payment/payment.service"
 import { getOrCreateFaxBrowserSession } from "@/server/session/fax-browser-session.service"
+import { paymentMethodSchema } from "@/shared/payment/payment-method"
 
 export const runtime = "nodejs"
 
-export async function POST(): Promise<Response> {
-  try {
-    const { sessionId } = await getOrCreateFaxBrowserSession()
-    await startFaxPayment(sessionId)
+const paymentRequestSchema = z.object({ method: paymentMethodSchema })
 
-    return new Response(null, {
-      status: 202,
-      headers: {
-        "Cache-Control": "no-store",
-      },
-    })
+export async function POST(request: Request): Promise<Response> {
+  let body: z.infer<typeof paymentRequestSchema>
+  try {
+    body = paymentRequestSchema.parse(await request.json())
+  } catch (error) {
+    console.error("Invalid fax payment request:", error)
+    return errorResponse("INVALID_REQUEST", 400)
+  }
+
+  try {
+    const { method } = body
+    const config = await getMarketConfig()
+    if (!config.payment.methods.includes(method)) {
+      console.error("Fax payment method is disabled:", method)
+      return errorResponse("PAYMENT_METHOD_UNAVAILABLE", 400)
+    }
+
+    const { sessionId } = await getOrCreateFaxBrowserSession()
+    await startFaxPayment(sessionId, method)
+
+    return acceptedResponse()
   } catch (error) {
     console.error("Could not start fax payment:", error)
-    return errorResponse(
-      "PAYMENT_UNAVAILABLE",
-      "לא הצלחנו לפתוח את התשלום. נסו שוב.",
-      503
-    )
+    return errorResponse("PAYMENT_UNAVAILABLE", 503)
   }
 }
 
-function errorResponse(
-  code: string,
-  message: string,
-  status: number
-): Response {
+const responseHeaders = { "Cache-Control": "no-store" }
+
+function acceptedResponse(): Response {
+  return new Response(null, { status: 202, headers: responseHeaders })
+}
+
+function errorResponse(code: string, status: number): Response {
   return Response.json(
-    { code, message },
-    {
-      status,
-      headers: {
-        "Cache-Control": "no-store",
-      },
-    }
+    { code, message: "לא הצלחנו לפתוח את התשלום. נסו שוב." },
+    { status, headers: responseHeaders }
   )
 }

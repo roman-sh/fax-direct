@@ -23,10 +23,12 @@ import {
 } from "@/server/payment/payme.service"
 import { PAYMENT_COMPLETED_EVENT } from "@/server/payment/payment.constants"
 import { PaymentRepository } from "@/server/payment/payment.repository"
+import type { PaymentMethod } from "@/shared/payment/payment-method"
 import { PAYMENT_STATUS } from "@/shared/session/fax-session-status"
 
 export type PaymentWorkflowParams = {
   sessionId: string
+  method: PaymentMethod
 }
 
 /** Runs one durable payment lifecycle for a browser session. */

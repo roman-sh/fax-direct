@@ -5,11 +5,13 @@ import { getCloudflareContext } from "@opennextjs/cloudflare"
 import { PAYMENT_COMPLETED_EVENT } from "@/server/payment/payment.constants"
 import { PaymentRepository } from "@/server/payment/payment.repository"
 import type { PaymentWorkflowParams } from "@/server/payment/payment.workflow"
+import type { PaymentMethod } from "@/shared/payment/payment-method"
 import { PAYMENT_STATUS } from "@/shared/session/fax-session-status"
 
 /** Creates or restarts the session's durable payment Workflow. */
 export async function startFaxPayment(
-  sessionId: string
+  sessionId: string,
+  method: PaymentMethod
 ): Promise<void> {
   const { env } = getCloudflareContext()
   const payment = await new PaymentRepository(
@@ -46,6 +48,7 @@ export async function startFaxPayment(
             id: sessionId,
             params: {
               sessionId,
+              method,
             } satisfies PaymentWorkflowParams,
           },
         ])
