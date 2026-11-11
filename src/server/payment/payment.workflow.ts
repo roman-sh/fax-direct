@@ -40,7 +40,7 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
     event: Readonly<WorkflowEvent<PaymentWorkflowParams>>,
     step: WorkflowStep
   ): Promise<GeneratePayMeSaleResult> {
-    const { sessionId } = event.payload
+    const { sessionId, method } = event.payload
 
     const saleInput = await step.do("load-payment-input", async () => {
       const [session, config] = await Promise.all([
@@ -56,6 +56,7 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
         amountMinorUnits: currency(quote.amount).intValue,
         callbackUrl: this.env.PAYME_CALLBACK_URL,
         language: config.payment.language,
+        method,
         productName: config.payment.productName,
         returnUrl: this.env.PAYME_RETURN_URL,
         transactionId: sessionId,

@@ -1,11 +1,12 @@
 /**
- * Implements Fax Direct's PayMe boundary for creating one hosted multi-method sale.
+ * Implements Fax Direct's PayMe boundary for creating hosted checkout sales.
  * Application orchestration, persistence, and browser state remain elsewhere.
  */
 import {
   payMeGenerateSaleResponseSchema,
   type PayMeError,
 } from "@/server/payment/payme.schema"
+import type { PaymentMethod } from "@/shared/payment/payment-method"
 
 /** Application values required to create one PayMe sale. */
 export type GeneratePayMeSaleInput = {
@@ -14,6 +15,7 @@ export type GeneratePayMeSaleInput = {
   callbackUrl: string
   /** Language code configured for the market's PayMe checkout. */
   language: string
+  method: PaymentMethod
   /** Product description shown on the PayMe-hosted checkout. */
   productName: string
   /** Where PayMe returns the customer's browser after a successful payment. */
@@ -28,7 +30,7 @@ export type GeneratePayMeSaleResult = {
   /** Currency echoed by PayMe. */
   currency: "ILS"
   /** Payment method echoed by PayMe. */
-  paymentMethod: "multi"
+  paymentMethod: PaymentMethod
   /** Numeric sale code assigned by PayMe. */
   payMeSaleCode: number
   /** Unique sale identifier assigned by PayMe. */
@@ -63,17 +65,18 @@ export class PayMeService {
   }
 
   /**
-   * Creates a regular J4 multi-method sale and returns the hosted checkout details.
+   * Creates a sale for the requested method and returns the hosted checkout details.
    * PayMe reports ordinary API rejections in JSON with HTTP status 200, so the
    * response body's `status_code` is authoritative rather than `response.ok`.
    *
-   * @param input - Server-owned price, market settings, callbacks and session ID.
+   * @param input - Server-owned price, requested method, market settings, callbacks and session ID.
    * @returns Sale identifiers and a checkout URL with generic buyer prefill.
    */
   async generateSale({
     amountMinorUnits,
     callbackUrl,
     language,
+    method,
     productName,
     returnUrl,
     transactionId,
@@ -91,8 +94,7 @@ export class PayMeService {
         product_name: productName,
         transaction_id: transactionId,
         sale_type: "sale",
-        // PayMe shows the payment methods enabled for this merchant.
-        sale_payment_method: "multi",
+        sale_payment_method: method,
         sale_callback_url: callbackUrl,
         // Returns the customer to our own delivery status instead of leaving
         // them on PayMe's confirmation page. This redirect only restores the UI;
