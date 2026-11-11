@@ -14,9 +14,9 @@ import {
 import {
   DOCUMENT_STATUS_VALUES,
   FAX_PROGRESS_STATUSES,
-  PAYMENT_STATUS_VALUES,
 } from "@/shared/session/fax-session-status"
 import {
+  type CheckoutMap,
   DOCUMENT_ERROR_CODES,
   DOCUMENT_FORMATS,
   FAX_FAILURE_SEMANTIC_CODES,
@@ -46,10 +46,7 @@ export const faxSessionTable = sqliteTable(
     quoteCurrency: text("quote_currency", {
       enum: ["ILS"],
     }),
-    paymentStatus: text("payment_status", {
-      enum: PAYMENT_STATUS_VALUES,
-    }),
-    checkoutUrl: text("checkout_url"),
+    checkoutMap: text("checkout_map", { mode: "json" }).$type<CheckoutMap>(),
     // Backend attribution is not part of getSession() or WebSocket snapshots.
     gclid: text("gclid"),
     // This is our browser-facing lifecycle, not InterFAX's numeric status.
@@ -98,12 +95,6 @@ export const faxSessionTable = sqliteTable(
     check(
       "fax_session_quote_currency",
       sql`${table.quoteCurrency} IS NULL OR ${table.quoteCurrency} = 'ILS'`
-    ),
-    check(
-      "fax_session_payment_status",
-      sql`${table.paymentStatus} IS NULL OR ${table.paymentStatus} IN (${sql.raw(
-        PAYMENT_STATUS_VALUES.map((status) => `'${status}'`).join(", ")
-      )})`
     ),
     check(
       "fax_session_fax_status",

@@ -1,7 +1,5 @@
-import type {
-  FaxPaymentStatus,
-  FaxProgressStatus,
-} from "@/shared/session/fax-session-status"
+import type { PaymentMethod } from "@/shared/payment/payment-method"
+import type { FaxProgressStatus } from "@/shared/session/fax-session-status"
 
 /** File metadata recorded when a session accepts an upload for processing. */
 export type FaxSessionDocumentFile = {
@@ -78,9 +76,16 @@ export type FaxSessionQuote = {
   currency: "ILS"
 }
 
-export type FaxSessionPayment = {
-  status: FaxPaymentStatus
-  checkoutUrl: string | null
+/** A checkout has a URL once its sale is ready to be paid. */
+export type FaxPaymentCheckout =
+  | { status: "initiated" | "failed"; checkoutUrl?: never }
+  | { status: "pending" | "paid"; checkoutUrl: string }
+
+export type CheckoutMap = Partial<Record<PaymentMethod, FaxPaymentCheckout>>
+
+export type FaxSessionPayment = CheckoutMap & {
+  /** Derived from the checkout statuses when the session snapshot is built. */
+  isPaid: boolean
 }
 
 /**
