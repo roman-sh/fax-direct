@@ -4,10 +4,10 @@
  * The endpoint only starts the durable payment Workflow. Provider work
  * continues asynchronously after this request is accepted.
  */
+import { getCloudflareContext } from "@opennextjs/cloudflare"
 import { z } from "zod"
 
 import { getMarketConfig } from "@/server/config/market-config.service"
-import { startFaxPayment } from "@/server/payment/payment.service"
 import { getOrCreateFaxBrowserSession } from "@/server/session/fax-browser-session.service"
 import { paymentMethodSchema } from "@/shared/payment/payment-method"
 
@@ -33,7 +33,15 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     const { sessionId } = await getOrCreateFaxBrowserSession()
-    await startFaxPayment(sessionId, method)
+    const { env } = getCloudflareContext()
+
+    // createBatch skips an existing ID, so repeat requests share one checkout.
+    await env.PAYMENT_WORKFLOW.createBatch([
+      {
+        id: `${method}-${sessionId}`,
+        params: { sessionId, method },
+      },
+    ])
 
     return acceptedResponse()
   } catch (error) {

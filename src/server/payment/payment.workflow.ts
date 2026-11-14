@@ -1,8 +1,8 @@
 /**
  * Owns sale creation, webhook-driven payment confirmation, and conversion reporting.
  *
- * The payment endpoint starts or retries one instance per session when the
- * customer chooses to pay, independently of fax delivery.
+ * The payment endpoint starts or retries an instance for the requested method
+ * and browser session, independently of fax delivery.
  * Durable steps load the server-owned checkout inputs, create the hosted PayMe
  * sale, and persist its provider details before publishing them to the browser.
  * A successful webhook marks the session paid; it never starts another fax.
@@ -31,7 +31,7 @@ export type PaymentWorkflowParams = {
   method: PaymentMethod
 }
 
-/** Runs one durable payment lifecycle for a browser session. */
+/** Runs one payment workflow per payment method. */
 export class PaymentWorkflow extends WorkflowEntrypoint<
   CloudflareEnv,
   PaymentWorkflowParams
@@ -59,7 +59,10 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
         method,
         productName: config.payment.productName,
         returnUrl: this.env.PAYME_RETURN_URL,
-        transactionId: sessionId,
+        // Cloudflare exposes the ID supplied to createBatch() as event.instanceId.
+        // The payment route sets it to `${method}-${sessionId}`. PayMe echoes it
+        // back so the webhook can signal this workflow.
+        transactionId: event.instanceId,
       } satisfies GeneratePayMeSaleInput
     })
 
