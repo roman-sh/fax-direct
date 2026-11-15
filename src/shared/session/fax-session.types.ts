@@ -132,7 +132,7 @@ export type FaxSessionFax = {
 export type FaxSessionData = {
   document: FaxSessionDocument | null
   fax: FaxSessionFax | null
-  payment: FaxSessionPayment | null
+  payment: FaxSessionPayment
   quote: FaxSessionQuote | null
   recipient: FaxSessionRecipient | null
 }
@@ -140,7 +140,7 @@ export type FaxSessionData = {
 export const EMPTY_FAX_SESSION_DATA: FaxSessionData = {
   document: null,
   fax: null,
-  payment: null,
+  payment: { isPaid: false },
   quote: null,
   recipient: null,
 }

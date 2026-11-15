@@ -41,16 +41,17 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
     step: WorkflowStep
   ): Promise<GeneratePayMeSaleResult> {
     const { sessionId, method } = event.payload
+    const session = this.env.FAX_SESSIONS.getByName(sessionId)
 
     const saleInput = await step.do("load-payment-input", async () => {
-      const [session, config] = await Promise.all([
-        this.env.FAX_SESSIONS.getByName(sessionId).getSession(),
+      const [snapshot, config] = await Promise.all([
+        session.getSession(),
         getMarketConfig("IL", this.env.MARKET_CONFIG),
       ])
 
       // The recipient endpoint stores the server-owned quote before delivery.
       // PayMe accepts its amount as integer minor units.
-      const quote = session.quote!
+      const quote = snapshot.quote!
 
       return {
         amountMinorUnits: currency(quote.amount).intValue,
@@ -69,16 +70,15 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
     // Persist that payment creation is running before contacting PayMe. This
     // keeps the waiting state authoritative across browser refreshes.
     await step.do("set-payment-initiated", async () => {
-      await this.env.FAX_SESSIONS
-        .getByName(sessionId)
-        .setPaymentStatus(PAYMENT_STATUS.initiated)
+      await session.updatePaymentCheckout(method, {
+        status: PAYMENT_STATUS.initiated,
+      })
     })
 
     let sale: GeneratePayMeSaleResult
 
     try {
-      // The browser should receive a failure promptly instead of waiting for
-      // repeated PayMe attempts. A later Pay action can restart the Workflow.
+      // Limit PayMe retries so the browser receives a failure promptly.
       sale = await step.do(
         "create-payme-sale",
         {
@@ -97,9 +97,9 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
     } catch (error) {
       // PayMe failed before producing a sale. Publish the browser-facing
       // failure through the session's existing WebSocket path.
-      await this.env.FAX_SESSIONS
-        .getByName(sessionId)
-        .setPaymentStatus(PAYMENT_STATUS.failed)
+      await session.updatePaymentCheckout(method, {
+        status: PAYMENT_STATUS.failed,
+      })
 
       // Preserve the provider failure as the Workflow's terminal error.
       throw error
@@ -121,9 +121,10 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
 
     // Expose the checkout only after its PayMe sale is durably stored in D1.
     await step.do("set-session-checkout", async () => {
-      await this.env.FAX_SESSIONS
-        .getByName(sessionId)
-        .setCheckout(sale.checkoutUrl)
+      await session.updatePaymentCheckout(method, {
+        status: PAYMENT_STATUS.pending,
+        checkoutUrl: sale.checkoutUrl,
+      })
     })
 
     const paymentCompleted = await step.waitForEvent(
@@ -142,12 +143,15 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
     })
 
     await step.do("publish-payment-paid", async () => {
-      await this.env.FAX_SESSIONS.getByName(sessionId).confirmPayment()
+      await session.updatePaymentCheckout(method, {
+        status: PAYMENT_STATUS.paid,
+        checkoutUrl: sale.checkoutUrl,
+      })
     })
 
     try {
       await step.do("report-google-ads-conversion", async () => {
-        const gclid = await this.env.FAX_SESSIONS.getByName(sessionId).getGclid()
+        const gclid = await session.getGclid()
         if (!gclid) return
 
         const result = await reportGoogleAdsConversion(this.env, {

@@ -16,10 +16,10 @@ import {
   FAX_PROGRESS_STATUSES,
 } from "@/shared/session/fax-session-status"
 import {
-  type CheckoutMap,
   DOCUMENT_ERROR_CODES,
   DOCUMENT_FORMATS,
   FAX_FAILURE_SEMANTIC_CODES,
+  type FaxPaymentCheckout,
 } from "@/shared/session/fax-session.types"
 
 /** The private database contains exactly one row for its owning fax session. */
@@ -46,7 +46,11 @@ export const faxSessionTable = sqliteTable(
     quoteCurrency: text("quote_currency", {
       enum: ["ILS"],
     }),
-    checkoutMap: text("checkout_map", { mode: "json" }).$type<CheckoutMap>(),
+    // Each workflow writes only its method's checkout column.
+    bit: text("bit", { mode: "json" }).$type<FaxPaymentCheckout>(),
+    multi: text("multi", { mode: "json" }).$type<FaxPaymentCheckout>(),
+    "google-pay": text("google-pay", { mode: "json" }).$type<FaxPaymentCheckout>(),
+    "apple-pay": text("apple-pay", { mode: "json" }).$type<FaxPaymentCheckout>(),
     // Backend attribution is not part of getSession() or WebSocket snapshots.
     gclid: text("gclid"),
     // This is our browser-facing lifecycle, not InterFAX's numeric status.

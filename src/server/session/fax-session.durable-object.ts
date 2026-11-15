@@ -7,10 +7,13 @@ import {
   faxSessionTable,
   type FaxSessionRow,
 } from "@/server/session/fax-session.schema"
+import { PAYMENT_METHOD_VALUES, type PaymentMethod } from "@/shared/payment/payment-method"
 import type { FaxSessionEvent } from "@/shared/session/fax-session-event"
 import {
   type FaxDocumentErrorCode,
   type FaxDocumentFormat,
+  type CheckoutMap,
+  type FaxPaymentCheckout,
   type FaxSessionDocument,
   type FaxSessionData,
   type FaxSessionDocumentFile,
@@ -23,7 +26,6 @@ import {
   DOCUMENT_STATUS,
   FAX_STATUS,
   PAYMENT_STATUS,
-  type FaxPaymentStatus,
 } from "@/shared/session/fax-session-status"
 import { isWebSocketUpgradeRequest } from "@/shared/websocket/is-websocket-upgrade-request"
 
@@ -85,15 +87,7 @@ export class FaxSession extends DurableObject<CloudflareEnv> {
 
   /** Reconstructs the nested API session from its single flattened SQL row. */
   async getSession(): Promise<FaxSessionData> {
-    const row = this.db
-      .select()
-      .from(faxSessionTable)
-      .where(eq(faxSessionTable.id, SESSION_ROW_ID))
-      .get()
-
-    if (!row) {
-      throw new Error("Fax session row is missing.")
-    }
+    const row = this.readSessionRow()
 
     return {
       document: documentFromRow(row),
@@ -104,6 +98,20 @@ export class FaxSession extends DurableObject<CloudflareEnv> {
     }
   }
 
+  private readSessionRow(): FaxSessionRow {
+    const row = this.db
+      .select()
+      .from(faxSessionTable)
+      .where(eq(faxSessionTable.id, SESSION_ROW_ID))
+      .get()
+
+    if (!row) {
+      throw new Error("Fax session row is missing.")
+    }
+
+    return row
+  }
+
   /**
    * Stores the Google click ID privately while the session is unpaid.
    *
@@ -112,18 +120,12 @@ export class FaxSession extends DurableObject<CloudflareEnv> {
    * never call this, so reloads cannot erase the stored value.
    */
   async setGclid(gclid: string): Promise<void> {
+    if (isPaymentPaid(this.readSessionRow())) return
+
     this.db
       .update(faxSessionTable)
       .set({ gclid })
-      .where(
-        and(
-          eq(faxSessionTable.id, SESSION_ROW_ID),
-          or(
-            isNull(faxSessionTable.paymentStatus),
-            ne(faxSessionTable.paymentStatus, PAYMENT_STATUS.paid)
-          )
-        )
-      )
+      .where(eq(faxSessionTable.id, SESSION_ROW_ID))
       .run()
   }
 
@@ -394,70 +396,33 @@ export class FaxSession extends DurableObject<CloudflareEnv> {
     })
   }
 
-  /** Updates and broadcasts the browser-facing payment status. */
-  async setPaymentStatus(status: FaxPaymentStatus): Promise<void> {
-    await this.updateSession(() => {
-      this.db
-        .update(faxSessionTable)
-        .set({
-          paymentStatus: status,
-          updatedAt: sql`CURRENT_TIMESTAMP`,
-        })
-        .where(eq(faxSessionTable.id, SESSION_ROW_ID))
-        .run()
-
-      return true
-    })
-  }
-
-  /** Stores the checkout URL, marks payment pending, and broadcasts the session. */
-  async setCheckout(checkoutUrl: string): Promise<void> {
-    await this.updateSession(() => {
-      this.db
-        .update(faxSessionTable)
-        .set({
-          paymentStatus: PAYMENT_STATUS.pending,
-          checkoutUrl,
-          updatedAt: sql`CURRENT_TIMESTAMP`,
-        })
-        .where(eq(faxSessionTable.id, SESSION_ROW_ID))
-        .run()
-
-      return true
-    })
-  }
-
   /**
-   * Confirms a pending payment. Already-paid callbacks are idempotent; any
-   * other payment state rejects confirmation.
+   * Stores one method's checkout and broadcasts the session after the write.
+   * The read, paid check, and write run synchronously inside the update callback.
+   * This prevents another call from changing the checkout between the read and write.
    */
-  async confirmPayment(): Promise<void> {
-    const current = await this.getSession()
+  async updatePaymentCheckout(
+    method: PaymentMethod,
+    checkout: FaxPaymentCheckout
+  ): Promise<void> {
+    await this.updateSession(() => {
+      const current = this.readSessionRow()[method]
 
-    if (current.payment?.status === PAYMENT_STATUS.paid) return
+      // A late or retried workflow step must leave a confirmed payment intact.
+      if (current?.status === PAYMENT_STATUS.paid) return false
 
-    const success = await this.updateSession(() => {
-      const updated = this.db
+      // Each payment method has its own column containing the full checkout.
+      this.db
         .update(faxSessionTable)
         .set({
-          paymentStatus: PAYMENT_STATUS.paid,
+          [method]: checkout,
           updatedAt: sql`CURRENT_TIMESTAMP`,
         })
-        .where(
-          and(
-            eq(faxSessionTable.id, SESSION_ROW_ID),
-            eq(faxSessionTable.paymentStatus, PAYMENT_STATUS.pending)
-          )
-        )
-        .returning({ id: faxSessionTable.id })
-        .get()
+        .where(eq(faxSessionTable.id, SESSION_ROW_ID))
+        .run()
 
-      return updated !== undefined
+      return true // Tell updateSession to broadcast the updated snapshot.
     })
-
-    if (!success) {
-      throw new Error("Session update to paid status failed.")
-    }
   }
 
   /**
@@ -674,14 +639,19 @@ function quoteFromRow(row: FaxSessionRow): FaxSessionQuote | null {
   }
 }
 
-/** Converts the nullable SQL payment columns into the nested session shape. */
-function paymentFromRow(row: FaxSessionRow): FaxSessionPayment | null {
-  if (row.paymentStatus === null) {
-    return null
+/** Builds the payment snapshot from the checkout columns. */
+function paymentFromRow(row: FaxSessionRow): FaxSessionPayment {
+  const checkouts: CheckoutMap = {}
+  for (const method of PAYMENT_METHOD_VALUES) {
+    const checkout = row[method]
+    if (checkout === null) continue
+
+    checkouts[method] = checkout
   }
 
-  return {
-    status: row.paymentStatus,
-    checkoutUrl: row.checkoutUrl,
-  }
+  return { ...checkouts, isPaid: isPaymentPaid(row) }
+}
+
+function isPaymentPaid(row: FaxSessionRow): boolean {
+  return PAYMENT_METHOD_VALUES.some((method) => row[method]?.status === PAYMENT_STATUS.paid)
 }
