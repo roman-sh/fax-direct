@@ -17,10 +17,7 @@ import {
   getOrCreateFaxBrowserSession,
   mintFaxBrowserSession,
 } from "@/server/session/fax-browser-session.service"
-import {
-  FAX_STATUS,
-  PAYMENT_STATUS,
-} from "@/shared/session/fax-session-status"
+import { FAX_STATUS } from "@/shared/session/fax-session-status"
 import {
   EMPTY_FAX_SESSION_DATA,
   type FaxSessionData,
@@ -75,7 +72,7 @@ function newSessionResponse(): Response {
 
 /** Paid work the customer has not received yet is the one thing worth keeping. */
 function canAbandon(session: FaxSessionData): boolean {
-  if (session.payment?.status !== PAYMENT_STATUS.paid) {
+  if (!session.payment.isPaid) {
     return true
   }
 

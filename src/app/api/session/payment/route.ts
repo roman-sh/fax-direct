@@ -34,6 +34,10 @@ export async function POST(request: Request): Promise<Response> {
 
     const { sessionId } = await getOrCreateFaxBrowserSession()
     const { env } = getCloudflareContext()
+    const { payment } = await env.FAX_SESSIONS.getByName(sessionId).getSession()
+
+    // Skip checkout creation if the fax has already been paid for.
+    if (payment.isPaid) return acceptedResponse()
 
     // createBatch skips an existing ID, so repeat requests share one checkout.
     await env.PAYMENT_WORKFLOW.createBatch([
