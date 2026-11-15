@@ -21,14 +21,14 @@ export const payMeWebhookSchema = z
           context.addIssue({
             code: "custom",
             path: ["transaction_id"],
-            message: "Expected a session ID.",
+            message: "Expected a workflow ID.",
           })
           return z.NEVER
         }
 
         return {
           type: "sale-complete" as const,
-          sessionId: webhook.transaction_id,
+          workflowId: webhook.transaction_id,
         }
 
       default:

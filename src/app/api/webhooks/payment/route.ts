@@ -17,7 +17,7 @@ export async function POST(request: Request): Promise<Response> {
   const callback = payMeWebhookSchema.safeParse(Object.fromEntries(formData))
 
   if (!callback.success) {
-    // Required notification or session-routing fields are invalid.
+    // Required notification or workflow routing fields are invalid.
     return new Response(null, { status: 400 })
   }
 
@@ -25,8 +25,8 @@ export async function POST(request: Request): Promise<Response> {
     case "sale-complete":
       try {
         // Deliberately trust success without signature checks or PayMe readback.
-        // This accepts forged-payment risk for a known active session ID.
-        await signalPaymentCompleted(callback.data.sessionId)
+        // This accepts forged-payment risk for a known active workflow ID.
+        await signalPaymentCompleted(callback.data.workflowId)
         return new Response(null, { status: 200 })
       } catch (error) {
         // Event delivery failed; do not acknowledge success, so PayMe can retry.
