@@ -22,7 +22,7 @@ type PaymentStepProps = {
   previewPdfUrl?: string
   /** Inert checkout for /dev/cards; never creates a payment. */
   previewCheckoutHtml?: string
-  payment: FaxSessionPayment | null
+  payment: FaxSessionPayment
   paymentStart: PaymentStartState
   quote: FaxSessionQuote | null
   /** Paid sessions edited after a failed delivery send again without charging. */
@@ -52,13 +52,14 @@ export function PaymentStep({
   onStartPayment,
   onSend,
 }: PaymentStepProps) {
-  const isInitiated = payment?.status === PAYMENT_STATUS.initiated
+  const checkout = payment.bit
+  const isInitiated = checkout?.status === PAYMENT_STATUS.initiated
   const isStarting = paymentStart.status === "starting"
-  const isPaid = payment?.status === PAYMENT_STATUS.paid
-  const isFailed = payment?.status === PAYMENT_STATUS.failed
+  const isPaid = payment.isPaid
+  const isFailed = checkout?.status === PAYMENT_STATUS.failed
   const checkoutUrl =
-    !isResend && payment?.status === PAYMENT_STATUS.pending
-      ? payment.checkoutUrl
+    !isResend && checkout?.status === PAYMENT_STATUS.pending
+      ? checkout.checkoutUrl
       : null
   const isWaiting = !checkoutUrl && (isStarting || isInitiated)
   const paymentError =

@@ -27,10 +27,11 @@ import { Button } from "@/components/ui/button"
 import { formatFaxQuote } from "@/lib/format-fax-quote"
 import { validateIsraeliFaxNumber } from "@/shared/phone/validate-israeli-fax-number"
 import { FAX_STATUS } from "@/shared/session/fax-session-status"
-import type {
-  FaxSessionFax,
-  FaxSessionPayment,
-  FaxSessionQuote,
+import {
+  EMPTY_FAX_SESSION_DATA,
+  type FaxSessionFax,
+  type FaxSessionPayment,
+  type FaxSessionQuote,
 } from "@/shared/session/fax-session.types"
 
 const DOCUMENT = {
@@ -45,6 +46,11 @@ const DOCUMENT = {
 const QUOTE: FaxSessionQuote = {
   amount: marketConfig.price.amount,
   currency: "ILS",
+}
+
+const PAID_PREVIEW_PAYMENT: FaxSessionPayment = {
+  isPaid: true,
+  multi: { status: "paid", checkoutUrl: "about:blank" },
 }
 
 // Public stand-in only: the UI examples must not request a real session PDF.
@@ -170,7 +176,7 @@ export default function CardDeckPreview() {
           hasRecipient
           sendFirst
           delivered
-          payment={{ status: "paid", checkoutUrl: null }}
+          payment={PAID_PREVIEW_PAYMENT}
         />
       </PreviewCase>
 
@@ -254,7 +260,7 @@ export default function CardDeckPreview() {
           initialStep={3}
           hasDocument
           hasRecipient
-          payment={{ status: "pending", checkoutUrl: "about:blank" }}
+          payment={{ isPaid: false, bit: { status: "pending", checkoutUrl: "about:blank" } }}
         />
       </PreviewCase>
 
@@ -278,7 +284,7 @@ export default function CardDeckPreview() {
           initialStep={3}
           hasDocument
           hasRecipient
-          payment={{ status: "failed", checkoutUrl: null }}
+          payment={{ isPaid: false, bit: { status: "failed" } }}
         />
       </PreviewCase>
 
@@ -323,7 +329,7 @@ function UploadPreview({ showControls = true }: { showControls?: boolean }) {
   const [isSending, setIsSending] = useState(false)
   const [isAccepted, setIsAccepted] = useState(false)
   const [fax, setFax] = useState<FaxSessionFax | null>(null)
-  const [payment, setPayment] = useState<FaxSessionPayment | null>(null)
+  const [payment, setPayment] = useState(EMPTY_FAX_SESSION_DATA.payment)
   const [paymentStart, setPaymentStart] = useState<PaymentStartState>({ status: "idle" })
   useEffect(() => () => { attempt.current++ }, [])
   const document = file ? { ...DOCUMENT, originalName: file.name, sizeBytes: file.size } : DOCUMENT
@@ -351,7 +357,7 @@ function UploadPreview({ showControls = true }: { showControls?: boolean }) {
     setIsSending(false)
     setIsAccepted(false)
     setFax(null)
-    setPayment(null)
+    setPayment(EMPTY_FAX_SESSION_DATA.payment)
     setPaymentStart({ status: "idle" })
   }
 
@@ -383,7 +389,7 @@ function UploadPreview({ showControls = true }: { showControls?: boolean }) {
     setPaymentStart({ status: "starting" })
     await new Promise((resolve) => setTimeout(resolve, 1000))
     if (generation !== attempt.current) return
-    setPayment({ status: "pending", checkoutUrl: "about:blank" })
+    setPayment({ isPaid: false, multi: { status: "pending", checkoutUrl: "about:blank" } })
     setPaymentStart({ status: "idle" })
   }
 
@@ -410,7 +416,7 @@ function UploadPreview({ showControls = true }: { showControls?: boolean }) {
             setFax(state === "starting" ? null : state === "failed"
               ? { status: FAX_STATUS.FAILED, pagesSent: 0, pagesSubmitted: 2, error: "BUSY" }
               : { status: state === "sending" ? FAX_STATUS.SENDING : FAX_STATUS.DELIVERED, pagesSent: state === "sending" ? 1 : 2, pagesSubmitted: 2, error: null })
-            if (state === "paid") setPayment({ status: "paid", checkoutUrl: null })
+            if (state === "paid") setPayment(PAID_PREVIEW_PAYMENT)
           }
         }}>{state}</Button>
       )}
@@ -427,8 +433,8 @@ function UploadPreview({ showControls = true }: { showControls?: boolean }) {
           onEditNumber={() => editDelivery(true)} onEditDocument={() => editDelivery()}
           onStartNewFax={() => { attempt.current++; resetDelivery(); setPhase("empty"); setFile(null); setRecipient(""); setIsConfirming(false) }}
           onSendConfirmation={async () => { await new Promise((resolve) => setTimeout(resolve, 500)) }}
-          isPaid={payment?.status === "paid"}
-          paymentAction={payment?.status !== "paid" ? <PaymentCheckout payment={payment} quote={QUOTE}
+          isPaid={payment.isPaid}
+          paymentAction={!payment.isPaid ? <PaymentCheckout payment={payment} quote={QUOTE}
             paymentStart={paymentStart} onStartPayment={simulatePayment} previewCheckoutHtml={PREVIEW_MODAL_CHECKOUT_HTML} /> : undefined}
         /> : <DocumentStep
           document={phase === "processing" ? { ...document, status: "processing" } : phase === "ready" ? document : null}
@@ -464,7 +470,7 @@ function Deck({
   initialStep,
   hasDocument,
   hasRecipient,
-  payment = null,
+  payment = EMPTY_FAX_SESSION_DATA.payment,
   paymentStart = { status: "idle" },
   isResend = false,
   locked = false,
@@ -477,7 +483,7 @@ function Deck({
   initialStep: FaxStep
   hasDocument: boolean
   hasRecipient: boolean
-  payment?: FaxSessionPayment | null
+  payment?: FaxSessionPayment
   paymentStart?: PaymentStartState
   isResend?: boolean
   locked?: boolean
@@ -519,7 +525,7 @@ function Deck({
     }
   }
   async function previewStartPayment() {
-    if (previewPayment?.status === "pending" && previewPayment.checkoutUrl) return
+    if (previewPayment.multi?.status === "pending") return
 
     setPreviewPaymentStart({ status: "starting" })
     await new Promise((resolve) => setTimeout(resolve, 1_000))
@@ -527,7 +533,7 @@ function Deck({
       setPreviewPaymentStart({ status: "error", message: "לא הצלחנו לפתוח את התשלום. נסו שוב." })
       return
     }
-    setPreviewPayment({ status: "pending", checkoutUrl: "about:blank" })
+    setPreviewPayment({ isPaid: false, multi: { status: "pending", checkoutUrl: "about:blank" } })
     setPreviewPaymentStart({ status: "idle" })
   }
 
@@ -608,15 +614,15 @@ function Deck({
             onStartNewFax={() => {
               setIsPreviewAccepted(false)
               setPreviewFax(null)
-              setPreviewPayment(null)
+              setPreviewPayment(EMPTY_FAX_SESSION_DATA.payment)
               setPreviewPaymentStart({ status: "idle" })
               setActiveStep(1)
             }}
             onSendConfirmation={async () => {
               await new Promise((resolve) => setTimeout(resolve, 1_000))
             }}
-            isPaid={previewPayment?.status === "paid"}
-            paymentAction={previewPayment?.status !== "paid" ? (
+            isPaid={previewPayment.isPaid}
+            paymentAction={!previewPayment.isPaid ? (
               <PaymentCheckout
                 payment={previewPayment}
                 quote={QUOTE}
@@ -645,16 +651,17 @@ function Deck({
             pageCount={DOCUMENT.pageCount}
             previewPdfUrl={PREVIEW_PDF_URL}
             previewCheckoutHtml={PREVIEW_CHECKOUT_HTML}
-            payment={
-              isResend ? { status: "paid", checkoutUrl: null } : previewPayment
-            }
+            payment={isResend ? PAID_PREVIEW_PAYMENT : previewPayment}
             paymentStart={previewPaymentStart}
             quote={QUOTE}
             isResend={isResend}
             isSending={false}
             sendError={null}
             onBack={() => setActiveStep(2)}
-            onStartPayment={() => setPreviewPayment({ status: "pending", checkoutUrl: "about:blank" })}
+            onStartPayment={() => setPreviewPayment({
+              isPaid: false,
+              bit: { status: "pending", checkoutUrl: "about:blank" },
+            })}
             onSend={() => {}}
           />
         )}

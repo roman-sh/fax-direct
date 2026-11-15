@@ -11,8 +11,10 @@ import { formatFaxQuote } from "@/lib/format-fax-quote"
 import { PAYMENT_STATUS } from "@/shared/session/fax-session-status"
 import type { FaxSessionPayment, FaxSessionQuote } from "@/shared/session/fax-session.types"
 
+const CHECKOUT_METHOD = "multi"
+
 type PaymentCheckoutProps = {
-  payment: FaxSessionPayment | null
+  payment: FaxSessionPayment
   quote: FaxSessionQuote | null
   /** Dev previews supply local request state, a local sender, and inert iframe HTML. */
   paymentStart?: PaymentStartState
@@ -32,16 +34,17 @@ export function PaymentCheckout({
   onCheckoutOpen,
 }: PaymentCheckoutProps) {
   const [isOpen, setIsOpen] = useState(false)
-  const request = usePayment(payment)
+  const checkout = payment[CHECKOUT_METHOD]
+  const request = usePayment(payment, CHECKOUT_METHOD)
   const requestState = paymentStart ?? request.state
   const startPayment = onStartPayment ?? request.start
-  const checkoutUrl = payment?.status === PAYMENT_STATUS.pending ? payment.checkoutUrl : null
+  const checkoutUrl = checkout?.status === PAYMENT_STATUS.pending ? checkout.checkoutUrl : null
   const error = requestState.status === "error"
     ? requestState.message
-    : payment?.status === PAYMENT_STATUS.failed
+    : checkout?.status === PAYMENT_STATUS.failed
       ? "התשלום לא הושלם. אפשר לנסות שוב."
       : null
-  const isStarting = requestState.status === "starting" || payment?.status === PAYMENT_STATUS.initiated
+  const isStarting = requestState.status === "starting" || checkout?.status === PAYMENT_STATUS.initiated
 
   function handleOpenChange(open: boolean) {
     setIsOpen(open)

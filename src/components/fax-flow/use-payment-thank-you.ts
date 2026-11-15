@@ -3,18 +3,17 @@
 import { useCallback, useEffect, useState } from "react"
 
 import { expectPaymentThankYou, paymentThankYouKey, takePaymentThankYou } from "@/components/fax-flow/payment-thank-you-storage"
-import { PAYMENT_STATUS, type FaxPaymentStatus } from "@/shared/session/fax-session-status"
 
-/** Observe the same session status used by the paid stamp, not redirects. */
-export function usePaymentThankYou(documentKey: string | null, status: FaxPaymentStatus | null) {
+/** Observes the paid flag used by the paid stamp. */
+export function usePaymentThankYou(documentKey: string | null, isPaid: boolean) {
   const [openFor, setOpenFor] = useState<string | null>(null)
 
   const expectPayment = useCallback(() => {
-    if (documentKey && status !== PAYMENT_STATUS.paid) expectPaymentThankYou(documentKey)
-  }, [documentKey, status])
+    if (documentKey && !isPaid) expectPaymentThankYou(documentKey)
+  }, [documentKey, isPaid])
 
   useEffect(() => {
-    if (!documentKey || status !== PAYMENT_STATUS.paid) {
+    if (!documentKey || !isPaid) {
       setOpenFor(null)
       return
     }
@@ -51,7 +50,7 @@ export function usePaymentThankYou(documentKey: string | null, status: FaxPaymen
       document.removeEventListener("visibilitychange", check)
       window.removeEventListener("storage", onStorage)
     }
-  }, [documentKey, status])
+  }, [documentKey, isPaid])
 
   const onOpenChange = useCallback((open: boolean) => {
     if (!open) setOpenFor(null)
@@ -59,7 +58,7 @@ export function usePaymentThankYou(documentKey: string | null, status: FaxPaymen
 
   return {
     expectPayment,
-    open: status === PAYMENT_STATUS.paid && documentKey !== null && openFor === documentKey,
+    open: isPaid && documentKey !== null && openFor === documentKey,
     onOpenChange,
   }
 }

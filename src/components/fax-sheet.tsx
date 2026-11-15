@@ -30,7 +30,6 @@ import { validateIsraeliFaxNumber } from "@/shared/phone/validate-israeli-fax-nu
 import {
   DOCUMENT_STATUS,
   FAX_STATUS,
-  PAYMENT_STATUS,
 } from "@/shared/session/fax-session-status"
 import type { FaxSessionData, FaxSessionQuote } from "@/shared/session/fax-session.types"
 
@@ -139,7 +138,8 @@ function HydratedFaxFlow({
   isStartingNewFax: boolean
   onStartNewFax: () => void
 }) {
-  const paymentThankYou = usePaymentThankYou(session.document?.objectKey ?? null, session.payment?.status ?? null)
+  const isPaid = session.payment.isPaid
+  const paymentThankYou = usePaymentThankYou(session.document?.objectKey ?? null, isPaid)
   // Document, recipient and confirmation share one mounted entry card.
   // Only an acknowledged Send switches to the existing transmission view.
   const [activeStep, setActiveStep] = useState<FaxStep>(() =>
@@ -148,7 +148,7 @@ function HydratedFaxFlow({
   // Editing a failed fax opens a resend review even after saving new inputs
   // clears that failure. A paid session with no fax restores its resend review.
   const [isEditingFailedFax, setIsEditingFailedFax] = useState(
-    session.payment?.status === PAYMENT_STATUS.paid && session.fax === null
+    isPaid && session.fax === null
   )
   const faxSend = useFaxSend()
   const faxRetry = useFaxRetry(session.fax)
@@ -239,7 +239,6 @@ function HydratedFaxFlow({
   const pageCount = readyDocument?.pageCount ?? null
   const hasStarted = file !== null || session.document !== null || activeStep === 3
   const isShowingDelivery = activeStep === 3 && isDeliveryPhase && !isAwaitingResend
-  const isPaid = session.payment?.status === PAYMENT_STATUS.paid
   const canReview = !isShowingDelivery && activeStep === 3 &&
     readyDocument !== null && session.recipient !== null && (quote !== null || isPaid)
   const reviewAllowed = useRef(canReview)
@@ -494,8 +493,8 @@ function HydratedFaxFlow({
               onStartNewFax={onStartNewFax}
               onEditNumber={() => handleOpenStep(2)}
               onEditDocument={() => handleOpenStep(1)}
-              isPaid={session.payment?.status === PAYMENT_STATUS.paid}
-              paymentAction={session.payment?.status !== PAYMENT_STATUS.paid ? (
+              isPaid={isPaid}
+              paymentAction={!isPaid ? (
                 <PaymentCheckout payment={session.payment} quote={quote} onCheckoutOpen={paymentThankYou.expectPayment} />
               ) : undefined}
             />
@@ -512,7 +511,7 @@ function HydratedFaxFlow({
 
 function getRestoredStep(session: FaxSessionData): FaxStep {
   if (
-    session.payment?.status === PAYMENT_STATUS.paid ||
+    session.payment.isPaid ||
     session.fax !== null
   ) {
     return 3
