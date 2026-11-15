@@ -1,7 +1,6 @@
 /**
- * Provides the application's typed D1 boundary for PayMe sale records. The
- * payment endpoint reads the current lifecycle state, the Workflow creates the
- * row and marks it paid after receiving the successful webhook event.
+ * Stores PayMe sales in D1. The payment Workflow creates each sale record and
+ * marks it paid after receiving the successful webhook event.
  */
 import { eq, sql } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/d1"
@@ -9,7 +8,6 @@ import { drizzle } from "drizzle-orm/d1"
 import {
   paymentTable,
   type NewPaymentRow,
-  type PaymentRow,
 } from "@/server/payment/payment.schema"
 import { PAYMENT_STATUS } from "@/shared/session/fax-session-status"
 
@@ -37,15 +35,6 @@ export class PaymentRepository {
 
   constructor(database: D1Database) {
     this.db = createPaymentDatabase(database)
-  }
-
-  /** Finds the payment currently associated with a browser session. */
-  async findBySessionId(sessionId: string): Promise<PaymentRow | undefined> {
-    return this.db
-      .select()
-      .from(paymentTable)
-      .where(eq(paymentTable.sessionId, sessionId))
-      .get()
   }
 
   /** Stores one successfully created PayMe sale with pending status. */
