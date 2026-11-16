@@ -43,6 +43,7 @@ const result = await build({
     })
     builder.onLoad({ filter: /.*/, namespace: "stubs" }, () => ({ contents: [
       ...names.map((name) => `export const ${name} = Object.assign(()=>null,{displayName:"${name}"});`),
+      `export const PdfPreviewWarmup = Object.assign(()=>null,{displayName:"PdfPreviewWarmup"});`,
       `export const useFaxSession=()=>globalThis.uploadTestSession ?? ({});`,
       `export const usePaymentThankYou=()=>({open:false,expectPayment(){},onOpenChange(){}});`,
       `export const sendLayoutCardClass="send-layout-card";`,
@@ -215,6 +216,7 @@ test("split layout uploads supported files and prepares the recipient before sen
   })
   const payment = () => view.find("SendLayoutPayment").props
   assert.equal(payment().canSend, false)
+  assert.equal(view.find("PdfPreviewWarmup"), null)
   view.find("SendLayoutRecipient").props.onRecipientChange("0774448706")
   assert.equal(payment().canSend, false)
   assert.deepEqual(requests, [])
@@ -226,11 +228,14 @@ test("split layout uploads supported files and prepares the recipient before sen
   assert.deepEqual(progress(), { phase: "uploading", fraction: 0.4 })
   uploadRequest.upload.onload()
   assert.deepEqual(progress(), { phase: "uploading", fraction: 1 })
+  assert.equal(view.find("PdfPreviewWarmup"), null)
   await tick()
   assert.deepEqual(progress(), { phase: "preparing" })
+  assert.ok(view.find("PdfPreviewWarmup"))
   assert.equal(payment().canSend, false)
   view.update({ session: prepared })
   assert.deepEqual(progress(), { phase: "ready" })
+  assert.equal(view.find("PdfPreviewWarmup"), null)
   assert.equal(payment().canSend, true)
   assert.equal(
     view.find("SendLayoutDocument").props.preview.props.file,

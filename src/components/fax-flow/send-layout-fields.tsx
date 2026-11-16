@@ -1,8 +1,9 @@
 "use client"
 
 import { parsePhoneNumberFromString } from "libphonenumber-js/max"
-import { ArrowLeftRight, Check, ExternalLink, FileText, Phone, Upload, X } from "lucide-react"
-import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react"
+import { ArrowLeftRight, Check, Clock, ExternalLink, FileCog, FileText, HardDrive, Phone, Upload, X } from "lucide-react"
+import { animate, motion, useMotionValue, useMotionValueEvent, useReducedMotion, useTransform } from "motion/react"
+import { extname } from "pathe"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import { formatFileSize } from "@/components/fax-flow/document-summary"
@@ -126,7 +127,7 @@ export function SendLayoutDocument({
     // Keep the final fill visible before revealing the preview. An already
     // ready document restored on page load goes straight to its preview.
     if (!showUploadCompletion) return
-    const timeout = setTimeout(() => setShowUploadCompletion(false), progressTransitionSeconds * 1000 + 100)
+    const timeout = setTimeout(() => setShowUploadCompletion(false), progressTransitionSeconds * 1000 + 250)
     return () => clearTimeout(timeout)
   }, [progressPhase, showUploadCompletion])
 
@@ -139,7 +140,7 @@ export function SendLayoutDocument({
   return (
     <section
       aria-labelledby="document-heading"
-      className={cn(sendLayoutCardClass, "relative isolate", dragging && "border-brand ring-2 ring-brand/25")}
+      className={cn(sendLayoutCardClass, dragging && "border-brand ring-2 ring-brand/25")}
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes("Files")) return
         event.preventDefault()
@@ -159,14 +160,35 @@ export function SendLayoutDocument({
         if (dropped && !disabled) onFileSelect(dropped)
       }}
     >
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <h2 id="document-heading" className="font-semibold">מסמך או תמונה</h2>
-        <span className="text-xs">
-          <SupportedFormatsPopover
-            formats={formats}
-            popupClassName="rounded-[6px] border-border/70 bg-linear-to-b from-card to-background p-3 shadow-md"
-          />
-        </span>
+        {document ? (
+          <div className={cn("flex shrink-0 items-center gap-1", showProgress && "translate-y-0.5")}>
+            <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => fileInput.current?.click()}>
+              <ArrowLeftRight aria-hidden="true" className="size-3.5" />
+              החלפה
+            </Button>
+            {onRemove && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="הסרת המסמך"
+                disabled={disabled}
+                onClick={onRemove}
+              >
+                <X aria-hidden="true" />
+              </Button>
+            )}
+          </div>
+        ) : (
+          <span className="text-xs">
+            <SupportedFormatsPopover
+              formats={formats}
+              popupClassName="rounded-[6px] border-border/70 bg-linear-to-b from-card to-background p-3 shadow-md"
+            />
+          </span>
+        )}
       </div>
       <input
         ref={fileInput}
@@ -182,37 +204,40 @@ export function SendLayoutDocument({
       />
       {document ? (
         <div className="space-y-4">
-          <div className={cn(!showSummary && "rounded-lg border border-border bg-muted/30 p-3")}>
-            <div className="flex min-w-0 flex-wrap items-center gap-3">
-              <FileText aria-hidden="true" className="size-5 shrink-0 text-brand" />
-              <bdi dir="auto" data-clarity-mask="true" className="min-w-0 flex-1 break-all text-right text-sm font-medium">{document.name}</bdi>
-              {!showSummary && <bdi dir="ltr" className="text-xs text-muted-foreground">{formatFileSize(document.size)}</bdi>}
-              <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => fileInput.current?.click()}>
-                <ArrowLeftRight aria-hidden="true" className="size-3.5" />
-                החלפה
-              </Button>
-              {onRemove && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="הסרת המסמך"
-                  onClick={onRemove}
-                >
-                  <X aria-hidden="true" />
-                </Button>
-              )}
-            </div>
-            {showSummary && (
-              <p className="mt-1 ps-8 text-xs text-muted-foreground">
-                {pageCount === 1 ? "עמוד אחד" : `${pageCount} עמודים`}
-                {" · "}
-                <bdi dir="ltr" className="whitespace-nowrap">{formatFileSize(document.size)}</bdi>
-                {" · "}
-                {formatFaxDeliveryEstimate(pageCount)} לשליחה
-              </p>
+          <div className={cn(
+            !showSummary && "rounded-lg border border-border bg-muted/30 p-3",
+            showProgress && "relative isolate grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2.5 py-2.5"
+          )}>
+            {showProgress ? (
+              <DocumentUploadProgress stage={uploadProgress} name={document.name} size={document.size} />
+            ) : (
+              <>
+                <div className="text-right text-sm font-medium">
+                  <DocumentFileName name={document.name} />
+                </div>
+                {showSummary ? (
+                  <dl className="mt-2 grid grid-cols-3 divide-x divide-border/60 rounded-md border border-border/70 bg-muted/20">
+                    {[
+                      { label: "גודל", icon: HardDrive, value: <bdi dir="ltr">{formatFileSize(document.size)}</bdi> },
+                      { label: "עמודים", icon: FileText, value: pageCount },
+                      { label: "זמן משוער", icon: Clock, value: formatFaxDeliveryEstimate(pageCount) },
+                    ].map(({ label, icon: Icon, value }) => (
+                      <div key={label} className="px-2 py-1.5 sm:px-3">
+                        <dt className="flex items-center gap-1 text-xs text-muted-foreground">
+                          <Icon aria-hidden="true" className="size-3 shrink-0" />
+                          {label}
+                        </dt>
+                        <dd className="text-sm font-medium">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    <bdi dir="ltr" className="whitespace-nowrap">{formatFileSize(document.size)}</bdi>
+                  </p>
+                )}
+              </>
             )}
-            {showProgress && <DocumentUploadProgress stage={uploadProgress} />}
           </div>
           {!showProgress && preview}
         </div>
@@ -251,7 +276,24 @@ export function SendLayoutDocument({
   )
 }
 
-function DocumentUploadProgress({ stage }: { stage: DocumentProgress }) {
+function DocumentFileName({ name }: { name: string }) {
+  const extension = extname(name)
+  const stem = extension ? name.slice(0, -extension.length) : name
+
+  return (
+    <bdi
+      dir="auto"
+      title={name}
+      data-clarity-mask="true"
+      className="inline-flex min-w-0 max-w-full align-top"
+    >
+      <span className="min-w-0 truncate">{stem}</span>
+      {extension && <bdi dir="ltr" className="shrink-0 whitespace-nowrap">{extension}</bdi>}
+    </bdi>
+  )
+}
+
+function DocumentUploadProgress({ stage, name, size }: { stage: DocumentProgress; name: string; size: number }) {
   const { phase } = stage
   const target = phase === "uploading" ? stage.fraction * uploadEndPercent
     : phase === "preparing" ? uploadEndPercent
@@ -259,9 +301,14 @@ function DocumentUploadProgress({ stage }: { stage: DocumentProgress }) {
   const reduceMotion = useReducedMotion()
   const progress = useMotionValue(phase === "preparing" || reduceMotion ? target : 0)
   const width = useTransform(progress, (value) => `${value}%`)
-  const percentage = useTransform(progress, (value) => `${Math.floor(value)}%`)
-  const label = phase === "preparing" ? "מכינים את המסמך…"
-    : phase === "ready" ? "המסמך מוכן"
+  const [fillComplete, setFillComplete] = useState(false)
+  useMotionValueEvent(progress, "change", (value) => {
+    if (value === 100) setFillComplete(true)
+  })
+  const isComplete = phase === "ready" && (fillComplete || reduceMotion)
+  const ProgressIcon = isComplete ? Check : phase === "uploading" ? Upload : FileCog
+  const label = isComplete ? "המסמך מוכן"
+    : phase !== "uploading" ? "מכינים את המסמך…"
     : stage.fraction === 1 ? "שומרים את המסמך…"
     : "מעלים את המסמך…"
 
@@ -289,15 +336,35 @@ function DocumentUploadProgress({ stage }: { stage: DocumentProgress }) {
       <div
         role="progressbar"
         aria-label="התקדמות הכנת המסמך"
-        aria-valuenow={phase === "preparing" ? undefined : Math.floor(target)}
+        aria-valuenow={isComplete ? 100 : phase === "uploading" ? Math.floor(target) : undefined}
         aria-valuetext={label}
-        className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-xl"
+        className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-lg"
       >
-        <motion.div className="absolute inset-y-0 right-0 bg-brand-subtle/85" style={{ width }} />
+        <motion.div
+          className={cn(
+            "absolute inset-y-0 right-0 transition-colors duration-150 motion-reduce:transition-none",
+            isComplete ? "bg-brand-subtle" : "bg-foreground/10"
+          )}
+          style={{ width }}
+        />
       </div>
-      <div className="mt-3 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span role="status">{label}</span>
-        <motion.bdi dir="ltr" aria-hidden="true" className="tabular-nums">{percentage}</motion.bdi>
+      <span
+        aria-hidden="true"
+        className={cn("relative grid size-8 place-items-center", isComplete ? "text-brand" : "text-muted-foreground")}
+      >
+        <span className={cn(
+          "absolute inset-0 rounded-full border border-dashed border-current",
+          !isComplete && "motion-safe:animate-[spin_3s_linear_infinite]"
+        )} />
+        <ProgressIcon className="size-4" />
+      </span>
+      <div className="min-w-0">
+        <p role="status" className="text-sm font-medium">{label}</p>
+        <div className="flex items-baseline gap-1.5 text-xs text-muted-foreground">
+          <DocumentFileName name={name} />
+          <span aria-hidden="true" className="shrink-0 font-bold">•</span>
+          <bdi dir="ltr" className="shrink-0 whitespace-nowrap tabular-nums">{formatFileSize(size)}</bdi>
+        </div>
       </div>
     </>
   )

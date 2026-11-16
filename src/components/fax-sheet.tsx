@@ -11,7 +11,7 @@ import { FaxDeliveryStatusStep } from "@/components/fax-flow/fax-delivery-status
 import { FaxFlowAnimation } from "@/components/fax-flow/fax-flow-animation"
 import type { FaxUiLocale } from "@/components/fax-flow/fax-status-messages"
 import type { FaxStep } from "@/components/fax-flow/flow-card"
-import { InlinePdfPreview } from "@/components/fax-flow/inline-pdf-preview"
+import { InlinePdfPreview, PdfPreviewWarmup } from "@/components/fax-flow/inline-pdf-preview"
 import { PaymentCheckout } from "@/components/fax-flow/payment-checkout"
 import { PaymentThankYouDialog } from "@/components/fax-flow/payment-thank-you-dialog"
 import { RecipientForm } from "@/components/fax-flow/recipient-step"
@@ -569,6 +569,7 @@ function HydratedFaxFlow({
             />
           )}
         />
+        {isPreparingDocument && <PdfPreviewWarmup />}
         <section aria-label="תשלום ושליחה" className={sendLayoutCardClass}>
           <SendLayoutPayment
             key={reviewInputKey}

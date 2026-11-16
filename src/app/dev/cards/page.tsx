@@ -378,7 +378,7 @@ function UploadProgressPreview() {
         <SendLayoutDocument
           key={previewKey}
           document={{
-            name: DOCUMENT.originalName,
+            name: "example-fax-document-2026-11-16-with-a-long-filename.pdf",
             size: DOCUMENT.sizeBytes,
             pageCount: isReady ? DOCUMENT.pageCount : undefined,
           }}
