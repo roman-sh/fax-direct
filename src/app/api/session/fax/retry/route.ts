@@ -5,7 +5,10 @@
  * This route never creates a missing Workflow; initial sending uses
  * POST /api/session/fax. Progress still arrives through session WebSocket updates.
  */
-import { retryFaxDelivery } from "@/server/fax/fax-delivery.service"
+import {
+  FaxPaymentRequiredError,
+  retryFaxDelivery,
+} from "@/server/fax/fax-delivery.service"
 import { getOrCreateFaxBrowserSession } from "@/server/session/fax-browser-session.service"
 
 export async function POST(): Promise<Response> {
@@ -15,13 +18,12 @@ export async function POST(): Promise<Response> {
 
     // Acknowledge only. Returning the old failed session could overwrite a newer
     // WebSocket update; the browser waits for delivery progress instead.
-    return new Response(null, {
-      status: 204,
-      headers: {
-        "Cache-Control": "no-store",
-      },
-    })
+    return new Response(null, { status: 204 })
   } catch (error) {
+    if (error instanceof FaxPaymentRequiredError) {
+      return new Response(null, { status: 403 })
+    }
+
     // Log the actual cause here, but propagate only a generic error. The browser
     // shows its own friendly message rather than depending on an error JSON body.
     console.error("Could not retry fax delivery:", error)

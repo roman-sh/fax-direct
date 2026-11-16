@@ -6,7 +6,10 @@
  * The empty response acknowledges scheduling, not a delivery confirmation;
  * later session updates carry the actual fax progress.
  */
-import { scheduleFaxDelivery } from "@/server/fax/fax-delivery.service"
+import {
+  FaxPaymentRequiredError,
+  scheduleFaxDelivery,
+} from "@/server/fax/fax-delivery.service"
 import { getOrCreateFaxBrowserSession } from "@/server/session/fax-browser-session.service"
 
 export async function POST(): Promise<Response> {
@@ -14,13 +17,12 @@ export async function POST(): Promise<Response> {
     const { sessionId } = await getOrCreateFaxBrowserSession()
     await scheduleFaxDelivery(sessionId)
 
-    return new Response(null, {
-      status: 204,
-      headers: {
-        "Cache-Control": "no-store",
-      },
-    })
+    return new Response(null, { status: 204 })
   } catch (error) {
+    if (error instanceof FaxPaymentRequiredError) {
+      return new Response(null, { status: 403 })
+    }
+
     // Keep the original details in server logs. Let a generic error propagate
     // to Next.js; the frontend handles the failed response without classifying it.
     console.error("Could not start fax delivery:", error)

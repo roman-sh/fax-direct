@@ -1,6 +1,9 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare"
 
+import { getMarketConfig } from "@/server/config/market-config.service"
 import type { FaxDeliveryWorkflowParams } from "@/server/fax/fax-delivery.workflow"
+
+export class FaxPaymentRequiredError extends Error {}
 
 /**
  * Initial submission and manual resending use distinct operations:
@@ -22,6 +25,7 @@ export async function scheduleFaxDelivery(
   sessionId: string
 ): Promise<void> {
   const { env } = getCloudflareContext()
+  await guardFaxPaymentPolicy(sessionId, env)
   await env.FAX_DELIVERY_WORKFLOW.create({
     id: sessionId,
     params: { sessionId } satisfies FaxDeliveryWorkflowParams,
@@ -33,6 +37,7 @@ export async function retryFaxDelivery(
   sessionId: string
 ): Promise<void> {
   const { env } = getCloudflareContext()
+  await guardFaxPaymentPolicy(sessionId, env)
   // get() throws for a missing instance: retry must not become an initial send.
   const workflow = await env.FAX_DELIVERY_WORKFLOW.get(sessionId)
   const { status } = await workflow.status()
@@ -46,4 +51,18 @@ export async function retryFaxDelivery(
   // Restart clears checkpoints: this is a new submission with current session
   // inputs, not a continuation of the previous provider transmission.
   await workflow.restart()
+}
+
+/** Enforces the market's payment policy before a browser request starts delivery. */
+async function guardFaxPaymentPolicy(
+  sessionId: string,
+  env: Pick<CloudflareEnv, "MARKET_CONFIG" | "FAX_SESSIONS">
+): Promise<void> {
+  const { payment } = await getMarketConfig("IL", env.MARKET_CONFIG)
+  if (payment.allowPayAfterDelivery) return
+
+  const session = await env.FAX_SESSIONS.getByName(sessionId).getSession()
+  if (!session.payment.isPaid) {
+    throw new FaxPaymentRequiredError("Payment is required before fax delivery.")
+  }
 }
