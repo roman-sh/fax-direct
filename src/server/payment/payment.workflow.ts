@@ -5,7 +5,7 @@
  * and browser session, independently of fax delivery.
  * Durable steps load the server-owned checkout inputs, create the hosted PayMe
  * sale, and persist its provider details before publishing them to the browser.
- * A successful webhook marks the session paid; it never starts another fax.
+ * A successful webhook marks the session paid and ensures delivery is scheduled.
  */
 import {
   WorkflowEntrypoint,
@@ -147,6 +147,14 @@ export class PaymentWorkflow extends WorkflowEntrypoint<
         status: PAYMENT_STATUS.paid,
         checkoutUrl: sale.checkoutUrl,
       })
+    })
+
+    await step.do("ensure-fax-delivery", async () => {
+      // Both send paths use the session ID. createBatch skips an existing
+      // delivery Workflow, including one that has already completed or failed.
+      await this.env.FAX_DELIVERY_WORKFLOW.createBatch([
+        { id: sessionId, params: { sessionId } },
+      ])
     })
 
     try {
