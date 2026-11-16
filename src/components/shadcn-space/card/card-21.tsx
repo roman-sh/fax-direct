@@ -29,7 +29,7 @@ export default function ComparisonCard({
     <div
       dir="rtl"
       data-comparison-card
-      className="relative isolate mx-auto w-full min-w-0 max-w-239 overflow-hidden rounded-[1.5rem] border border-border bg-card p-0.5"
+      className="mx-auto w-full min-w-0 max-w-239 md:overflow-hidden md:rounded-[1.5rem] md:border md:border-border md:bg-card md:p-0.5"
       // Preserve the reference palette within this card, independently of the
       // site's warm light/dark themes. These variables do not affect the page.
       style={{
@@ -40,14 +40,11 @@ export default function ComparisonCard({
         "--card-foreground": "#090b13",
         "--muted-foreground": "#596273",
         "--border": "#e6e8ed",
-        "--primary": "#050914",
       } as CSSProperties}
     >
-      <span aria-hidden="true" className="comparison-card-beam" />
-      <Card className="relative z-10 w-full gap-0 rounded-[calc(1.5rem-2px)] bg-card p-3 ring-0">
+      <Card className="w-full gap-0 rounded-none bg-transparent p-0 ring-0 md:rounded-[calc(1.5rem-2px)] md:bg-card md:p-3">
         <CardContent className="grid min-w-0 grid-cols-1 gap-x-2 gap-y-5 p-0 md:grid-cols-2 md:gap-x-6">
-          {/* Both columns share row tracks on desktop, including wrapped
-              wallet text. On mobile our benefits are shown first. */}
+          {/* Shared desktop rows keep the two sides aligned when text wraps. */}
           <ComparisonColumn label={ourLabel} logo={logo} data={data} highlighted />
           <ComparisonColumn label={otherLabel} data={data} />
         </CardContent>
@@ -76,7 +73,7 @@ function ComparisonColumn({
         "relative isolate flex min-w-0 flex-col gap-6 overflow-hidden rounded-2xl p-6 md:row-start-1 md:row-span-(--comparison-rows) md:grid md:grid-rows-subgrid md:gap-y-5",
         highlighted
           ? "border border-border bg-background text-foreground md:col-start-1"
-          : "text-foreground md:col-start-2"
+          : "hidden text-foreground md:col-start-2"
       )}
       style={highlighted ? {
         "--background": "#050914",

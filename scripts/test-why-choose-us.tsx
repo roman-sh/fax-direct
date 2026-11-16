@@ -84,11 +84,14 @@ test("comparison uses the requested 200/100 DPI wording and includes a fax copy 
   assert.match(html, /אישור בדוא״ל בלבד/)
 })
 
-test("responsive comparison prioritizes our column and shares row heights on desktop", () => {
+test("mobile shows our benefits and desktop shares row heights between the two columns", () => {
   assert.ok(html.indexOf('data-comparison-column="ours"') < html.indexOf('data-comparison-column="others"'))
   assert.match(html, /dir="rtl" data-comparison-card/)
   assert.match(html, /--comparison-rows:8/)
   assert.match(html, /grid-cols-1[^\"]*md:grid-cols-2/)
+  const others = html.match(/data-comparison-column="others"[^>]*>/)?.[0] ?? ""
+  assert.match(others, /\bhidden\b/)
+  assert.match(others, /\bmd:grid\b/)
   assert.equal((html.match(/md:grid-rows-subgrid/g) ?? []).length, 2)
   assert.equal((html.match(/md:row-span-\(--comparison-rows\)/g) ?? []).length, 2)
   assert.equal((html.match(/role="list"/g) ?? []).length, 2)
@@ -100,7 +103,7 @@ test("reference sizing, padding and cool palette are scoped to a full-width card
   assert.match(wrapper, /rounded-\[1\.5rem\]/)
   assert.match(wrapper, /--card:#ffffff/)
   assert.match(wrapper, /--foreground:#090b13/)
-  assert.match(wrapper, /--primary:#050914/)
+  assert.match(wrapper, /md:bg-card/)
   const ours = html.match(/data-comparison-column="ours"[^>]*>/)?.[0] ?? ""
   assert.match(ours, /--background:#050914/)
   assert.match(ours, /--foreground:#e5e7eb/)
@@ -137,12 +140,7 @@ test("dark-surface wallet variants preserve the original vector artwork and Goog
   assert.equal(await readAsset("google-pay-light.svg"), google.replaceAll('fill="#3C4043"', 'fill="#ffffff"'))
 })
 
-test("comparison border is a clipped decorative effect, not a full-card moving overlay", async () => {
-  assert.match(html, /aria-hidden="true" class="comparison-card-beam"/)
-  const css = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8")
-  const beam = css.match(/\.comparison-card-beam\s*\{([^}]+)\}/)?.[1] ?? ""
-  assert.match(beam, /pointer-events: none/)
-  assert.match(beam, /padding: 2px/)
-  assert.match(beam, /mask-composite: exclude/)
-  assert.match(beam, /animation: comparison-border-turn 4s linear infinite/)
+test("comparison has a static border on desktop", () => {
+  assert.match(html, /data-comparison-card="true"[^>]*md:border-border/)
+  assert.doesNotMatch(html, /comparison-card-beam/)
 })
