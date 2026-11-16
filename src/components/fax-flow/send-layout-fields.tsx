@@ -1,18 +1,30 @@
 "use client"
 
 import { parsePhoneNumberFromString } from "libphonenumber-js/max"
-import { Check, ExternalLink, FileText, Phone, Upload, X } from "lucide-react"
-import { useRef, useState, type ReactNode } from "react"
+import { ArrowLeftRight, Check, ExternalLink, FileText, Phone, Upload, X } from "lucide-react"
+import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import { formatFileSize } from "@/components/fax-flow/document-summary"
 import { SupportedFormatsPopover } from "@/components/supported-formats-popover"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { formatFaxDeliveryEstimate } from "@/lib/format-fax-delivery-estimate"
 import { cn } from "@/lib/utils"
 import { ACCEPTED_DOCUMENT_FORMATS } from "@/shared/document/document-formats"
 import { validateIsraeliFaxNumber } from "@/shared/phone/validate-israeli-fax-number"
 
 export const sendLayoutCardClass = "space-y-3 rounded-xl border border-border bg-card p-4 sm:p-6"
+
+export type DocumentProgress =
+  | { phase: "uploading"; fraction: number }
+  | { phase: "preparing" }
+  | { phase: "ready" }
+
+const uploadEndPercent = 65
+const preparationLimitPercent = 95
+const progressTransitionSeconds = 0.5
+const preparationSeconds = 12
 
 export function SendLayoutRecipient({
   recipient,
@@ -78,18 +90,20 @@ export function SendLayoutDocument({
   formats,
   maxFileBytes,
   maxPages,
+  uploadProgress,
   message,
   hasError,
-  disabled = false,
+  disabled: inputLocked = false,
   onFileSelect,
   onRemove,
   onRetry,
   preview,
 }: {
-  document: { name: string; size: number } | null
+  document: { name: string; size: number; pageCount?: number } | null
   formats?: readonly string[]
   maxFileBytes: number
   maxPages: number
+  uploadProgress?: DocumentProgress
   message?: string
   hasError?: boolean
   disabled?: boolean
@@ -100,11 +114,32 @@ export function SendLayoutDocument({
 }) {
   const fileInput = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
+  const [showUploadCompletion, setShowUploadCompletion] = useState(false)
+  const progressPhase = uploadProgress?.phase
+
+  useEffect(() => {
+    if (progressPhase !== "ready") {
+      setShowUploadCompletion(progressPhase !== undefined)
+      return
+    }
+
+    // Keep the final fill visible before revealing the preview. An already
+    // ready document restored on page load goes straight to its preview.
+    if (!showUploadCompletion) return
+    const timeout = setTimeout(() => setShowUploadCompletion(false), progressTransitionSeconds * 1000 + 100)
+    return () => clearTimeout(timeout)
+  }, [progressPhase, showUploadCompletion])
+
+  const showProgress = uploadProgress !== undefined &&
+    (progressPhase !== "ready" || showUploadCompletion)
+  const disabled = inputLocked || showProgress
+  const pageCount = document?.pageCount
+  const showSummary = !showProgress && pageCount !== undefined
 
   return (
     <section
       aria-labelledby="document-heading"
-      className={cn(sendLayoutCardClass, dragging && "border-brand ring-2 ring-brand/25")}
+      className={cn(sendLayoutCardClass, "relative isolate", dragging && "border-brand ring-2 ring-brand/25")}
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes("Files")) return
         event.preventDefault()
@@ -147,24 +182,39 @@ export function SendLayoutDocument({
       />
       {document ? (
         <div className="space-y-4">
-          <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
-            <FileText aria-hidden="true" className="size-5 shrink-0 text-brand" />
-            <bdi dir="auto" data-clarity-mask="true" className="min-w-0 flex-1 break-all text-right text-sm font-medium">{document.name}</bdi>
-            <bdi dir="ltr" className="text-xs text-muted-foreground">{formatFileSize(document.size)}</bdi>
-            <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => fileInput.current?.click()}>החלפה</Button>
-            {onRemove && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="הסרת המסמך"
-                onClick={onRemove}
-              >
-                <X aria-hidden="true" />
+          <div className={cn(!showSummary && "rounded-lg border border-border bg-muted/30 p-3")}>
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
+              <FileText aria-hidden="true" className="size-5 shrink-0 text-brand" />
+              <bdi dir="auto" data-clarity-mask="true" className="min-w-0 flex-1 break-all text-right text-sm font-medium">{document.name}</bdi>
+              {!showSummary && <bdi dir="ltr" className="text-xs text-muted-foreground">{formatFileSize(document.size)}</bdi>}
+              <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => fileInput.current?.click()}>
+                <ArrowLeftRight aria-hidden="true" className="size-3.5" />
+                החלפה
               </Button>
+              {onRemove && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="הסרת המסמך"
+                  onClick={onRemove}
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              )}
+            </div>
+            {showSummary && (
+              <p className="mt-1 ps-8 text-xs text-muted-foreground">
+                {pageCount === 1 ? "עמוד אחד" : `${pageCount} עמודים`}
+                {" · "}
+                <bdi dir="ltr" className="whitespace-nowrap">{formatFileSize(document.size)}</bdi>
+                {" · "}
+                {formatFaxDeliveryEstimate(pageCount)} לשליחה
+              </p>
             )}
+            {showProgress && <DocumentUploadProgress stage={uploadProgress} />}
           </div>
-          {preview}
+          {!showProgress && preview}
         </div>
       ) : (
         <button
@@ -198,5 +248,57 @@ export function SendLayoutDocument({
         </p>
       )}
     </section>
+  )
+}
+
+function DocumentUploadProgress({ stage }: { stage: DocumentProgress }) {
+  const { phase } = stage
+  const target = phase === "uploading" ? stage.fraction * uploadEndPercent
+    : phase === "preparing" ? uploadEndPercent
+    : 100
+  const reduceMotion = useReducedMotion()
+  const progress = useMotionValue(phase === "preparing" || reduceMotion ? target : 0)
+  const width = useTransform(progress, (value) => `${value}%`)
+  const percentage = useTransform(progress, (value) => `${Math.floor(value)}%`)
+  const label = phase === "preparing" ? "מכינים את המסמך…"
+    : phase === "ready" ? "המסמך מוכן"
+    : stage.fraction === 1 ? "שומרים את המסמך…"
+    : "מעלים את המסמך…"
+
+  useEffect(() => {
+    if (reduceMotion) {
+      progress.set(target)
+      return
+    }
+
+    // Preparation has no byte count. Finish easing to 65%, then advance slowly
+    // to 95%. The Ready event is the only way to reach 100%.
+    const preparationDuration = progressTransitionSeconds + preparationSeconds
+    const animation = phase === "preparing"
+      ? animate(progress, [progress.get(), uploadEndPercent, preparationLimitPercent], {
+          duration: preparationDuration,
+          times: [0, progressTransitionSeconds / preparationDuration, 1],
+          ease: ["easeOut", "linear"],
+        })
+      : animate(progress, target, { duration: progressTransitionSeconds, ease: "easeOut" })
+    return () => animation.stop()
+  }, [phase, progress, reduceMotion, target])
+
+  return (
+    <>
+      <div
+        role="progressbar"
+        aria-label="התקדמות הכנת המסמך"
+        aria-valuenow={phase === "preparing" ? undefined : Math.floor(target)}
+        aria-valuetext={label}
+        className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-xl"
+      >
+        <motion.div className="absolute inset-y-0 right-0 bg-brand-subtle/85" style={{ width }} />
+      </div>
+      <div className="mt-3 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span role="status">{label}</span>
+        <motion.bdi dir="ltr" aria-hidden="true" className="tabular-nums">{percentage}</motion.bdi>
+      </div>
+    </>
   )
 }

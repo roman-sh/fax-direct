@@ -29,6 +29,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
+    "@embedpdf/engine": "3.2.0",
     "@opennextjs/cloudflare": "^1.19.9",
     "@paper-design/shaders-react": "^0.0.82",
     "aws4fetch": "^1.0.20",

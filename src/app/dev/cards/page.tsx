@@ -20,6 +20,7 @@ import { RecipientForm, RecipientStep } from "@/components/fax-flow/recipient-st
 import { RecipientSummary } from "@/components/fax-flow/recipient-summary"
 import { SendConfirmation } from "@/components/fax-flow/send-confirmation"
 import { SendFirstStep } from "@/components/fax-flow/send-first-step"
+import { SendLayoutDocument, type DocumentProgress } from "@/components/fax-flow/send-layout-fields"
 import type { PaymentStartState } from "@/components/fax-flow/use-payment"
 import { HowItWorks } from "@/components/how-it-works"
 import ButtonLiquid from "@/components/shadcn-space/button/button-liquid"
@@ -103,6 +104,7 @@ export default function CardDeckPreview() {
       title="Card stack"
       intro="Immediate upload comes first, followed by payment, confirmation, and delivery previews. All actions here are local simulations."
     >
+      <UploadProgressPreview />
       <HeartbeatPreview />
       <section id="payment-thank-you" className="flex scroll-mt-6 flex-col gap-3">
         <h2 className="font-mono text-sm font-semibold">Payment thank-you modal</h2>
@@ -320,6 +322,85 @@ export default function CardDeckPreview() {
   )
 }
 
+const UPLOAD_PREVIEW_STATES: { label: string; progress?: DocumentProgress }[] = [
+  { label: "Uploading", progress: { phase: "uploading", fraction: 0.55 } },
+  { label: "Preparing", progress: { phase: "preparing" } },
+  { label: "Ready", progress: { phase: "ready" } },
+  { label: "Error", progress: undefined },
+]
+
+function UploadProgressPreview() {
+  const [progress, setProgress] = useState<DocumentProgress | undefined>(UPLOAD_PREVIEW_STATES[0].progress)
+  const [previewKey, setPreviewKey] = useState(0)
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([])
+
+  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+
+  function showState(nextProgress: DocumentProgress | undefined) {
+    timers.current.forEach(clearTimeout)
+    setPreviewKey((key) => key + 1)
+    setProgress(nextProgress)
+  }
+
+  function replay() {
+    showState({ phase: "uploading", fraction: 0 })
+    timers.current = [
+      ...[0.15, 0.35, 0.6, 0.8, 1].map((fraction, index) =>
+        setTimeout(() => setProgress({ phase: "uploading", fraction }), 650 * (index + 1))
+      ),
+      setTimeout(() => setProgress({ phase: "preparing" }), 3800),
+      setTimeout(() => setProgress({ phase: "ready" }), 9700),
+    ]
+  }
+
+  const hasError = progress === undefined
+  const isReady = progress?.phase === "ready"
+
+  return (
+    <section id="upload-progress" className="flex scroll-mt-6 flex-col gap-3">
+      <h2 className="font-mono text-sm font-semibold">Upload progress</h2>
+      <div className="flex flex-wrap gap-2" dir="ltr">
+        <Button type="button" size="sm" onClick={replay}>Replay</Button>
+        {UPLOAD_PREVIEW_STATES.map(({ label, progress: nextProgress }) => (
+          <Button
+            key={label}
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-pressed={progress?.phase === nextProgress?.phase}
+            onClick={() => showState(nextProgress)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+      <div className="w-full max-w-[700px]" dir="rtl">
+        <SendLayoutDocument
+          key={previewKey}
+          document={{
+            name: DOCUMENT.originalName,
+            size: DOCUMENT.sizeBytes,
+            pageCount: isReady ? DOCUMENT.pageCount : undefined,
+          }}
+          maxFileBytes={marketConfig.fax.maxFileBytes}
+          maxPages={marketConfig.fax.maxPages}
+          uploadProgress={progress}
+          message={hasError ? "לא הצלחנו להעלות את המסמך. נסו שוב." : undefined}
+          hasError={hasError}
+          onFileSelect={replay}
+          onRetry={hasError ? replay : undefined}
+          preview={isReady && (
+            <div className="flex items-center gap-2 rounded-lg border border-border bg-background/35 p-4 text-sm text-muted-foreground">
+              <FileText aria-hidden="true" className="size-5 text-brand" />
+              תצוגה מקדימה של המסמך
+            </div>
+          )}
+        />
+      </div>
+    </section>
+  )
+}
+
 function UploadPreview({ showControls = true }: { showControls?: boolean }) {
   const attempt = useRef(0)
   const [phase, setPhase] = useState<"empty" | "uploading" | "processing" | "ready" | "error">("empty")
@@ -441,7 +522,7 @@ function UploadPreview({ showControls = true }: { showControls?: boolean }) {
           file={phase === "empty" ? null : file}
           storedDocument={phase === "ready" ? document : null}
           selection={{ status: file ? "valid" : "empty" }}
-          upload={phase === "uploading" ? { status: "uploading" } : phase === "error" ? { status: "error", message: "לא הצלחנו להעלות את המסמך. נסו שוב." } : { status: "idle" }}
+          upload={phase === "uploading" ? { status: "uploading", fraction: 0 } : phase === "error" ? { status: "error", message: "לא הצלחנו להעלות את המסמך. נסו שוב." } : { status: "idle" }}
           maxFileBytes={marketConfig.fax.maxFileBytes} maxPages={marketConfig.fax.maxPages}
           previewPdfUrl={PREVIEW_PDF_URL}
           introPreview={phase === "empty" ? <FaxFlowAnimation quote={QUOTE} /> : undefined}

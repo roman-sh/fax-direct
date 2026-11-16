@@ -15,9 +15,10 @@ const pdfTypes = ["application/pdf", "application/x-pdf"]
 export function SendLayoutForm() {
   const [recipient, setRecipient] = useState("")
   const [file, setFile] = useState<File | null>(null)
-  const [readyFile, setReadyFile] = useState<File | null>(null)
+  const [readyDocument, setReadyDocument] = useState<{ file: File; pageCount: number } | null>(null)
   const [fileError, setFileError] = useState("")
-  const canSend = validateIsraeliFaxNumber(recipient).ok && file !== null && readyFile === file && !fileError
+  const pageCount = readyDocument?.file === file ? readyDocument.pageCount : undefined
+  const canSend = validateIsraeliFaxNumber(recipient).ok && pageCount !== undefined && !fileError
 
   function selectFile(nextFile: File) {
     if (!pdfTypes.includes(nextFile.type) && !/\.pdf$/i.test(nextFile.name)) {
@@ -29,7 +30,7 @@ export function SendLayoutForm() {
       return
     }
     setFileError("")
-    setReadyFile(null)
+    setReadyDocument(null)
     setFile(nextFile)
   }
 
@@ -37,7 +38,7 @@ export function SendLayoutForm() {
     <div className="space-y-5">
       <SendLayoutRecipient recipient={recipient} onRecipientChange={setRecipient} />
       <SendLayoutDocument
-        document={file ? { name: file.name, size: file.size } : null}
+        document={file ? { name: file.name, size: file.size, pageCount } : null}
         formats={["pdf"]}
         maxFileBytes={maxFileBytes}
         maxPages={maxPages}
@@ -46,10 +47,10 @@ export function SendLayoutForm() {
         onFileSelect={selectFile}
         onRemove={file ? () => {
           setFile(null)
-          setReadyFile(null)
+          setReadyDocument(null)
           setFileError("")
         } : undefined}
-        preview={file ? <InlinePdfPreview file={file} maxPages={maxPages} onReady={setReadyFile} /> : undefined}
+        preview={file ? <InlinePdfPreview file={file} maxPages={maxPages} onReady={setReadyDocument} /> : undefined}
       />
       <section aria-label="תשלום ושליחה" className={sendLayoutCardClass}>
         <SendLayoutPayment

@@ -115,6 +115,33 @@ const processing = { ...metadata, status: "processing" }
 const session = (document = null) => ({ document, recipient: null, quote: null, fax: null, payment: null })
 const sample = () => new File(["sample"], "sample.pdf", { type: "application/pdf" })
 const tick = () => new Promise((resolve) => setImmediate(resolve))
+
+// Keep the existing response fixtures and expose the upload events the browser sends.
+let uploadRequest
+globalThis.XMLHttpRequest = class {
+  upload = {}
+  status = 0
+  response = null
+
+  open(method, url) {
+    this.method = method
+    this.url = url
+  }
+
+  async send(body) {
+    uploadRequest = this
+    try {
+      const response = await fetch(this.url, { method: this.method, body })
+      this.upload.onload?.()
+      this.status = response.status ?? (response.ok ? 202 : 400)
+      this.response = await response.json()
+    } catch {
+      // Network errors leave the status at zero. Non-JSON responses leave a null body.
+    }
+    this.onloadend()
+  }
+}
+
 async function withClock(run) {
   const originalSet = globalThis.setTimeout, originalClear = globalThis.clearTimeout
   const timers = new Map()
@@ -163,7 +190,8 @@ test("split layout uploads supported files and prepares the recipient before sen
   const recipient = { displayValue: "077-444-8706", e164: "+972774448706" }
   const source = new File(["image"], "page.png", { type: "image/png" })
   const document = { ...ready, originalName: source.name }
-  const uploaded = { ...session(document), payment: { isPaid: false } }
+  const uploaded = { ...session({ ...document, status: "processing" }), payment: { isPaid: false } }
+  const prepared = { ...uploaded, document }
   const requests = []
   globalThis.fetch = async (url, options) => {
     requests.push(url)
@@ -173,7 +201,7 @@ test("split layout uploads supported files and prepares the recipient before sen
     }
     if (url === "/api/session/recipient") {
       assert.equal(JSON.parse(options.body).recipient, "0774448706")
-      return { ok: true, json: async () => ({ ...uploaded, recipient, quote }) }
+      return { ok: true, json: async () => ({ ...prepared, recipient, quote }) }
     }
     assert.equal(url, "/api/session/fax")
     return { ok: true }
@@ -192,7 +220,17 @@ test("split layout uploads supported files and prepares the recipient before sen
   assert.deepEqual(requests, [])
 
   view.find("SendLayoutDocument").props.onFileSelect(source)
+  const progress = () => view.find("SendLayoutDocument").props.uploadProgress
+  assert.deepEqual(progress(), { phase: "uploading", fraction: 0 })
+  uploadRequest.upload.onprogress({ lengthComputable: true, loaded: 2, total: 5 })
+  assert.deepEqual(progress(), { phase: "uploading", fraction: 0.4 })
+  uploadRequest.upload.onload()
+  assert.deepEqual(progress(), { phase: "uploading", fraction: 1 })
   await tick()
+  assert.deepEqual(progress(), { phase: "preparing" })
+  assert.equal(payment().canSend, false)
+  view.update({ session: prepared })
+  assert.deepEqual(progress(), { phase: "ready" })
   assert.equal(payment().canSend, true)
   assert.equal(
     view.find("SendLayoutDocument").props.preview.props.file,

@@ -29,6 +29,7 @@ import type { FaxRetryState } from "@/components/fax-flow/use-fax-retry"
 import { Button } from "@/components/ui/button"
 import { CardContent } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
+import { formatFaxDeliveryEstimate } from "@/lib/format-fax-delivery-estimate"
 import { cn } from "@/lib/utils"
 import { FAX_STATUS } from "@/shared/session/fax-session-status"
 import type {
@@ -569,12 +570,7 @@ function FaxPageProgress({
           <span className="inline-flex items-center gap-1.5 text-muted-foreground">
             <Clock className="size-3.5" aria-hidden="true" />
             <span className="sr-only">זמן שליחה משוער: </span>
-            <span>
-              <bdi dir="ltr">
-                {pagesTotal === 1 ? "~" : pagesTotal === 2 ? "~2" : "2+"}
-              </bdi>{" "}
-              {pagesTotal === 1 ? "דקה" : "דקות"}
-            </span>
+            <span>{formatFaxDeliveryEstimate(pagesTotal)}</span>
           </span>
         )}
       </div>

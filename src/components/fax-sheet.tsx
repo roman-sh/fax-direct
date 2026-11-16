@@ -17,7 +17,7 @@ import { PaymentThankYouDialog } from "@/components/fax-flow/payment-thank-you-d
 import { RecipientForm } from "@/components/fax-flow/recipient-step"
 import { RecipientSummary } from "@/components/fax-flow/recipient-summary"
 import { SendConfirmation } from "@/components/fax-flow/send-confirmation"
-import { SendLayoutDocument, SendLayoutRecipient, sendLayoutCardClass } from "@/components/fax-flow/send-layout-fields"
+import { SendLayoutDocument, SendLayoutRecipient, sendLayoutCardClass, type DocumentProgress } from "@/components/fax-flow/send-layout-fields"
 import { SendLayoutPayment } from "@/components/fax-flow/send-layout-payment"
 import { useDocumentSelection } from "@/components/fax-flow/use-document-selection"
 import { useDocumentUpload } from "@/components/fax-flow/use-document-upload"
@@ -506,9 +506,9 @@ function HydratedFaxFlow({
     }
 
     const isPreparingRecipient = recipientSave.state.status === "saving"
-    const documentIsBusy = isAwaitingDocument ||
-      displayedDocument?.status === DOCUMENT_STATUS.processing ||
-      documentUpload.state.status === "uploading"
+    const isUploadingDocument = documentUpload.state.status === "uploading"
+    const isPreparingDocument = displayedDocument?.status === DOCUMENT_STATUS.processing
+    const documentIsBusy = isAwaitingDocument || isPreparingDocument || isUploadingDocument
     const inputLocked = isSubmitting || isPreparingRecipient || isDeliveryLocked
     const documentError = documentUpload.state.status === "error"
       ? documentUpload.state.message
@@ -517,11 +517,17 @@ function HydratedFaxFlow({
         : displayedDocument?.status === DOCUMENT_STATUS.failed
           ? getDocumentErrorMessage(displayedDocument.error, maxFileBytes, maxPages)
           : undefined
-    const documentMessage = documentIsBusy
-      ? documentUpload.state.status === "uploading" ? "מעלים ושומרים את המסמך…" : "בודקים ומכינים את המסמך…"
-      : documentError
+    const uploadProgress: DocumentProgress | undefined = documentUpload.state.status === "uploading"
+      ? { phase: "uploading", fraction: documentUpload.state.fraction }
+      : isPreparingDocument ? { phase: "preparing" }
+      : readyDocument ? { phase: "ready" }
+      : undefined
     const documentDetails = displayedDocument
-      ? { name: displayedDocument.originalName, size: displayedDocument.sizeBytes }
+      ? {
+          name: displayedDocument.originalName,
+          size: displayedDocument.sizeBytes,
+          pageCount: readyDocument?.pageCount,
+        }
       : file ? { name: file.name, size: file.size } : null
     // A file selected in this tab is only a preview of the upload that accepted it.
     const localPdf = readyDocument && readyDocument.objectKey === localPdfObjectKey.current
@@ -547,7 +553,8 @@ function HydratedFaxFlow({
           maxFileBytes={maxFileBytes}
           maxPages={maxPages}
           disabled={inputLocked || documentIsBusy}
-          message={documentMessage}
+          uploadProgress={uploadProgress}
+          message={documentError}
           hasError={Boolean(documentError) && !documentIsBusy}
           onFileSelect={handleFileSelection}
           onRetry={!inputLocked && documentUpload.state.status === "error" && selection.status === "valid"
@@ -558,12 +565,7 @@ function HydratedFaxFlow({
               key={readyDocument.objectKey}
               file={localPdf}
               maxPages={maxPages}
-              fallback={
-                <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-                  <span>{readyDocument.pageCount === 1 ? "עמוד אחד" : `${readyDocument.pageCount} עמודים`}</span>
-                  <DocumentPreview documentName={readyDocument.originalName} />
-                </div>
-              }
+              fallback={<DocumentPreview documentName={readyDocument.originalName} />}
             />
           )}
         />
