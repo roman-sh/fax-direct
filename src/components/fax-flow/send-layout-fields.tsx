@@ -3,7 +3,6 @@
 import { parsePhoneNumberFromString } from "libphonenumber-js/max"
 import { ArrowLeftRight, Check, Clock, ExternalLink, FileCog, FileText, HardDrive, Phone, Upload, X } from "lucide-react"
 import { animate, motion, useMotionValue, useMotionValueEvent, useReducedMotion, useTransform } from "motion/react"
-import { extname } from "pathe"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import { formatFileSize } from "@/components/fax-flow/document-summary"
@@ -212,17 +211,23 @@ export function SendLayoutDocument({
               <DocumentUploadProgress stage={uploadProgress} name={document.name} size={document.size} />
             ) : (
               <>
-                <div className="text-right text-sm font-medium">
+                <div className={cn(
+                  "text-right",
+                  showSummary
+                    ? "flex items-center gap-2 text-sm font-normal [font-family:var(--font-document-name)]"
+                    : "text-sm font-medium"
+                )}>
+                  {showSummary && <FileText aria-hidden="true" className="size-4 shrink-0 text-brand" />}
                   <DocumentFileName name={document.name} />
                 </div>
                 {showSummary ? (
-                  <dl className="mt-2 grid grid-cols-3 divide-x divide-border/60 rounded-md border border-border/70 bg-muted/20">
+                  <dl className="mt-3 grid grid-cols-3 divide-x divide-border/60">
                     {[
                       { label: "גודל", icon: HardDrive, value: <bdi dir="ltr">{formatFileSize(document.size)}</bdi> },
                       { label: "עמודים", icon: FileText, value: pageCount },
                       { label: "זמן משוער", icon: Clock, value: formatFaxDeliveryEstimate(pageCount) },
                     ].map(({ label, icon: Icon, value }) => (
-                      <div key={label} className="px-2 py-1.5 sm:px-3">
+                      <div key={label} className="px-2 first:ps-0 sm:px-3">
                         <dt className="flex items-center gap-1 text-xs text-muted-foreground">
                           <Icon aria-hidden="true" className="size-3 shrink-0" />
                           {label}
@@ -277,18 +282,14 @@ export function SendLayoutDocument({
 }
 
 function DocumentFileName({ name }: { name: string }) {
-  const extension = extname(name)
-  const stem = extension ? name.slice(0, -extension.length) : name
-
   return (
     <bdi
-      dir="auto"
+      dir="ltr"
       title={name}
       data-clarity-mask="true"
-      className="inline-flex min-w-0 max-w-full align-top"
+      className="inline-block min-w-0 max-w-full truncate align-top"
     >
-      <span className="min-w-0 truncate">{stem}</span>
-      {extension && <bdi dir="ltr" className="shrink-0 whitespace-nowrap">{extension}</bdi>}
+      {name}
     </bdi>
   )
 }

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next"
 import { Geist_Mono, Noto_Sans_Hebrew } from "next/font/google"
 import Script from "next/script"
+import type { CSSProperties } from "react"
 import "./globals.css"
 
 const CLARITY_PROJECT_ID = "yiv1jo1r8b"
@@ -17,6 +18,9 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
   display: "swap",
 })
+
+// For mixed filenames, use the loaded Hebrew face before Next's system fallback.
+const documentNameFont = `${geistMono.style.fontFamily.split(",")[0]}, var(--font-noto-hebrew), monospace`
 
 export const metadata: Metadata = {
   title: "שליחת פקס אונליין ללא הרשמה | פקס דיירקט",
@@ -46,6 +50,7 @@ export default function RootLayout({
       lang="he"
       dir="rtl"
       className={`${notoHebrew.variable} ${geistMono.variable}`}
+      style={{ "--font-document-name": documentNameFont } as CSSProperties}
     >
       <head>
         <link rel="icon" href="/symbol.png" type="image/png" sizes="96x96" />
