@@ -1403,11 +1403,11 @@ test("stacked delivery estimates only within the current page and keeps identica
   assert.equal(log.find("FaxLogMessage"), null)
   assert.equal(log.find("time").props.dateTime, new Date(now).toISOString())
   progress.update(view.find("FaxPageProgress").props)
-  assert.equal(percent(), 19)
+  assert.equal(percent(), 18)
 
   now = 90_000
   progress.update({ estimateBeat: 3 })
-  assert.equal(percent(), 49, "long waits stop at 85% of the first page")
+  assert.equal(percent(), 39, "long waits stop at 60% of the first page's share")
   assert.deepEqual(progress.find("bdi").props.children, [0, " מתוך ", 2])
   progress.update({ fax: { ...fax, pagesSent: 1 }, estimateBeat: 4 })
   assert.equal(percent(), 55, "a confirmed page starts a fresh estimate")

@@ -26,6 +26,7 @@ import {
   type FaxActivityEntry,
 } from "@/components/fax-flow/use-fax-activity-log"
 import type { FaxRetryState } from "@/components/fax-flow/use-fax-retry"
+import { ZERO_PAGE_DELAY_MS } from "@/components/fax-flow/zero-page-delay-storage"
 import { Button } from "@/components/ui/button"
 import { CardContent } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
@@ -601,8 +602,11 @@ function FaxPageProgress({
         return { page: confirmedPages, startedAt: now, fraction: 0 }
       }
 
-      const elapsedSeconds = (now - previous.startedAt) * previewTimeScale / 1000
-      const fraction = Math.min(elapsedSeconds / estimateFaxPageSeconds(confirmedPages), 0.85)
+      const elapsedMs = (now - previous.startedAt) * previewTimeScale
+      // While dialing the first page, leave more room for confirmed progress.
+      const fraction = confirmedPages === 0
+        ? Math.min(elapsedMs / ZERO_PAGE_DELAY_MS, 1) * 0.6
+        : Math.min(elapsedMs / (estimateFaxPageSeconds(confirmedPages) * 1000), 0.85)
       return fraction > previous.fraction ? { ...previous, fraction } : previous
     })
   }, [canEstimate, confirmedPages, estimateBeat, isSending, paused, previewTimeScale])
