@@ -345,7 +345,7 @@ function getDocumentStatusMessage(
   return "לאחר ההעלאה נציג את מספר העמודים ותצוגה מקדימה."
 }
 
-function getDocumentErrorMessage(
+export function getDocumentErrorMessage(
   error: FaxDocumentErrorCode,
   maxFileBytes: number,
   maxPages: number

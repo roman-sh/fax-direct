@@ -3,18 +3,22 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { CircleAlert } from "lucide-react"
 
-import { DocumentStep } from "@/components/fax-flow/document-step"
+import { DocumentStep, getDocumentErrorMessage } from "@/components/fax-flow/document-step"
+import { DocumentPreview } from "@/components/fax-flow/document-preview"
 import { DocumentSummary } from "@/components/fax-flow/document-summary"
 import { EntryCard, EntryGuide, EntryMotion } from "@/components/fax-flow/entry-motion"
 import { FaxDeliveryStatusStep } from "@/components/fax-flow/fax-delivery-status-step"
 import { FaxFlowAnimation } from "@/components/fax-flow/fax-flow-animation"
 import type { FaxUiLocale } from "@/components/fax-flow/fax-status-messages"
 import type { FaxStep } from "@/components/fax-flow/flow-card"
+import { InlinePdfPreview } from "@/components/fax-flow/inline-pdf-preview"
 import { PaymentCheckout } from "@/components/fax-flow/payment-checkout"
 import { PaymentThankYouDialog } from "@/components/fax-flow/payment-thank-you-dialog"
 import { RecipientForm } from "@/components/fax-flow/recipient-step"
 import { RecipientSummary } from "@/components/fax-flow/recipient-summary"
 import { SendConfirmation } from "@/components/fax-flow/send-confirmation"
+import { SendLayoutDocument, SendLayoutRecipient, sendLayoutCardClass } from "@/components/fax-flow/send-layout-fields"
+import { SendLayoutPayment } from "@/components/fax-flow/send-layout-payment"
 import { useDocumentSelection } from "@/components/fax-flow/use-document-selection"
 import { useDocumentUpload } from "@/components/fax-flow/use-document-upload"
 import { useFaxRetry } from "@/components/fax-flow/use-fax-retry"
@@ -26,6 +30,8 @@ import { resetZeroPageDelay } from "@/components/fax-flow/zero-page-delay-storag
 import { HowItWorks } from "@/components/how-it-works"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { Spinner } from "@/components/ui/spinner"
+import { getDocumentExtension } from "@/shared/document/document-formats"
 import { validateIsraeliFaxNumber } from "@/shared/phone/validate-israeli-fax-number"
 import {
   DOCUMENT_STATUS,
@@ -38,6 +44,7 @@ type FaxSheetProps = {
   maxFileBytes: number
   maxPages: number
   price: FaxSessionQuote
+  splitLayout?: boolean
 }
 
 /** Restores the browser session before mounting the interactive fax flow. */
@@ -63,6 +70,16 @@ export function FaxSheet(props: FaxSheetProps) {
   }
 
   if (faxSession.state.status === "loading") {
+    if (props.splitLayout) {
+      return (
+        <div role="status" className={sendLayoutCardClass}>
+          <span className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Spinner className="size-4" />
+            משחזרים את פרטי השליחה…
+          </span>
+        </div>
+      )
+    }
     return (
       <EntryMotion>
       <section className="flex w-full max-w-6xl flex-col gap-4" aria-label="טעינת תהליך שליחת פקס">
@@ -99,7 +116,7 @@ export function FaxSheet(props: FaxSheetProps) {
             נסו שוב
           </Button>
         </SessionStateCard>
-        <HowItWorks price={props.price} anchorId="pricing" />
+        {!props.splitLayout && <HowItWorks price={props.price} anchorId="pricing" />}
       </div>
     )
   }
@@ -124,6 +141,7 @@ function HydratedFaxFlow({
   maxFileBytes,
   maxPages,
   price,
+  splitLayout,
   session,
   onSessionChange,
   onDocumentUploaded,
@@ -178,6 +196,7 @@ function HydratedFaxFlow({
   const recipientRequestPending = useRef(false)
   const sendRequestPending = useRef(false)
   const [hasUnsubmittedDocument, setHasUnsubmittedDocument] = useState(false)
+  const localPdfObjectKey = useRef<string | null>(null)
   // Selecting a replacement invalidates all document-derived UI immediately.
   // The saved session remains untouched until the server accepts the upload.
   const displayedDocument = hasUnsubmittedDocument ? null : session.document
@@ -238,9 +257,10 @@ function HydratedFaxFlow({
     (recipient.trim() || "מספר הנמען")
   const pageCount = readyDocument?.pageCount ?? null
   const hasStarted = file !== null || session.document !== null || activeStep === 3
-  const isShowingDelivery = activeStep === 3 && isDeliveryPhase && !isAwaitingResend
+  const isShowingDelivery = (splitLayout || activeStep === 3) && isDeliveryPhase && !isAwaitingResend
   const canReview = !isShowingDelivery && activeStep === 3 &&
-    readyDocument !== null && session.recipient !== null && (quote !== null || isPaid)
+    readyDocument !== null && session.recipient !== null && (quote !== null || isPaid) &&
+    (!splitLayout || hasSavedRecipient)
   const reviewAllowed = useRef(canReview)
   reviewAllowed.current = canReview
   // Price changes invalidate acknowledgment too; ordinary identical WebSocket
@@ -265,6 +285,7 @@ function HydratedFaxFlow({
     }
 
     reviewAllowed.current = false
+    localPdfObjectKey.current = null
     setActiveStep(1)
     setIsAwaitingDocument(false)
     setHasUnsubmittedDocument(true)
@@ -335,6 +356,9 @@ function HydratedFaxFlow({
     }
 
     setHasUnsubmittedDocument(false)
+    if (splitLayout && getDocumentExtension(selectedFile.name) === "pdf") {
+      localPdfObjectKey.current = updatedSession.document?.objectKey ?? null
+    }
 
     onDocumentUploaded(updatedSession)
 
@@ -357,23 +381,24 @@ function HydratedFaxFlow({
     setRecipient(nextRecipient)
   }
 
-  async function handleRecipientContinue() {
-    if (!readyDocument || activeStep !== 2 || isDeliveryLocked || isSubmitting ||
+  async function handleRecipientContinue(): Promise<boolean> {
+    if (!readyDocument || (!splitLayout && activeStep !== 2) || isDeliveryLocked || isSubmitting ||
       documentRequestPending.current || recipientRequestPending.current || sendRequestPending.current) {
-      return
+      return false
     }
     const validation = validateIsraeliFaxNumber(recipient)
-    if (!validation.ok) return
+    if (!validation.ok) return false
 
     // Passing through this card is not an edit. Saving an unchanged number
     // would retire a failed delivery that the customer has not answered,
     // discarding the failure they came back to read.
     if (
       session.recipient &&
-      validation.normalized === session.recipient.e164
+      validation.normalized === session.recipient.e164 &&
+      (!splitLayout || quote !== null || isPaid)
     ) {
       setActiveStep(3)
-      return
+      return true
     }
 
     recipientRequestPending.current = true
@@ -382,7 +407,9 @@ function HydratedFaxFlow({
       if (updatedSession) {
         onSessionChange(updatedSession)
         setActiveStep(3)
+        return updatedSession.quote !== null || isPaid
       }
+      return false
     } finally {
       recipientRequestPending.current = false
     }
@@ -429,6 +456,136 @@ function HydratedFaxFlow({
     }
   }
 
+  const delivery = (
+    <FaxDeliveryStatusStep
+      summaries={!splitLayout && readyDocument && session.recipient ? {
+        document: <DocumentSummary document={readyDocument} readOnly />,
+        recipient: <RecipientSummary recipient={session.recipient} />,
+      } : undefined}
+      fax={session.fax}
+      fileSummary={readyDocument?.originalName ?? fileSummary}
+      recipientSummary={
+        session.recipient?.displayValue ?? recipientSummary
+      }
+      pageCount={pageCount}
+      locale={locale}
+      beat={beat}
+      delayScope={session.document && session.recipient
+        ? JSON.stringify([session.document.objectKey, session.recipient.e164])
+        : undefined}
+      retryState={faxRetry.state}
+      isStartingNewFax={isStartingNewFax}
+      onRetry={() => void handleFaxRetry()}
+      onStartNewFax={onStartNewFax}
+      onEditNumber={() => handleOpenStep(2)}
+      onEditDocument={() => handleOpenStep(1)}
+      isPaid={isPaid}
+      paymentAction={!isPaid ? (
+        <PaymentCheckout payment={session.payment} quote={quote} onCheckoutOpen={paymentThankYou.expectPayment} />
+      ) : undefined}
+    />
+  )
+  const thankYouDialog = (
+    <PaymentThankYouDialog open={paymentThankYou.open} onOpenChange={paymentThankYou.onOpenChange} />
+  )
+
+  if (splitLayout) {
+    if (isShowingDelivery) {
+      return (
+        <div className="space-y-5">
+          {session.recipient && (
+            <RecipientSummary recipient={session.recipient} />
+          )}
+          {readyDocument && <DocumentSummary document={readyDocument} readOnly />}
+          <Card className="gap-0 py-0">{delivery}</Card>
+          {thankYouDialog}
+        </div>
+      )
+    }
+
+    const isPreparingRecipient = recipientSave.state.status === "saving"
+    const documentIsBusy = isAwaitingDocument ||
+      displayedDocument?.status === DOCUMENT_STATUS.processing ||
+      documentUpload.state.status === "uploading"
+    const inputLocked = isSubmitting || isPreparingRecipient || isDeliveryLocked
+    const documentError = documentUpload.state.status === "error"
+      ? documentUpload.state.message
+      : selection.status === "invalid"
+        ? selection.message
+        : displayedDocument?.status === DOCUMENT_STATUS.failed
+          ? getDocumentErrorMessage(displayedDocument.error, maxFileBytes, maxPages)
+          : undefined
+    const documentMessage = documentIsBusy
+      ? documentUpload.state.status === "uploading" ? "מעלים ושומרים את המסמך…" : "בודקים ומכינים את המסמך…"
+      : documentError
+    const documentDetails = displayedDocument
+      ? { name: displayedDocument.originalName, size: displayedDocument.sizeBytes }
+      : file ? { name: file.name, size: file.size } : null
+    // A file selected in this tab is only a preview of the upload that accepted it.
+    const localPdf = readyDocument && readyDocument.objectKey === localPdfObjectKey.current
+      ? file ?? undefined
+      : undefined
+    const readyToReview = readyDocument !== null && recipientValidation.ok && !documentIsBusy
+    const reviewInputKey = JSON.stringify([
+      readyDocument?.objectKey,
+      recipientValidation.ok ? recipientValidation.normalized : null,
+      isPaid,
+    ])
+
+    return (
+      <div className="space-y-5">
+        <SendLayoutRecipient
+          recipient={recipient}
+          onRecipientChange={handleRecipientChange}
+          disabled={inputLocked}
+          error={recipientSave.state.status === "error" ? recipientSave.state.message : undefined}
+        />
+        <SendLayoutDocument
+          document={documentDetails}
+          maxFileBytes={maxFileBytes}
+          maxPages={maxPages}
+          disabled={inputLocked || documentIsBusy}
+          message={documentMessage}
+          hasError={Boolean(documentError) && !documentIsBusy}
+          onFileSelect={handleFileSelection}
+          onRetry={!inputLocked && documentUpload.state.status === "error" && selection.status === "valid"
+            ? () => void handleDocumentContinue()
+            : undefined}
+          preview={readyDocument && (
+            <InlinePdfPreview
+              key={readyDocument.objectKey}
+              file={localPdf}
+              maxPages={maxPages}
+              fallback={
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+                  <span>{readyDocument.pageCount === 1 ? "עמוד אחד" : `${readyDocument.pageCount} עמודים`}</span>
+                  <DocumentPreview documentName={readyDocument.originalName} />
+                </div>
+              }
+            />
+          )}
+        />
+        <section aria-label="תשלום ושליחה" className={sendLayoutCardClass}>
+          <SendLayoutPayment
+            key={reviewInputKey}
+            canSend={readyToReview}
+            quote={hasSavedRecipient ? quote : null}
+            live={{
+              isPaid,
+              isPreparing: isPreparingRecipient,
+              isSending: isSubmitting,
+              sendError: sendState.status === "error" ? sendState.message : null,
+              confirmationKey,
+              onPrepare: handleRecipientContinue,
+              onSend: () => void handleFaxSend(),
+            }}
+          />
+        </section>
+        {thankYouDialog}
+      </div>
+    )
+  }
+
   return (
     <EntryMotion>
     <section
@@ -471,36 +628,10 @@ function HydratedFaxFlow({
             ) : undefined}
           />
         ) : (
-            <FaxDeliveryStatusStep
-              summaries={readyDocument && session.recipient ? {
-                document: <DocumentSummary document={readyDocument} readOnly />,
-                recipient: <RecipientSummary recipient={session.recipient} />,
-              } : undefined}
-              fax={session.fax}
-              fileSummary={readyDocument?.originalName ?? fileSummary}
-              recipientSummary={
-                session.recipient?.displayValue ?? recipientSummary
-              }
-              pageCount={pageCount}
-              locale={locale}
-              beat={beat}
-              delayScope={session.document && session.recipient
-                ? JSON.stringify([session.document.objectKey, session.recipient.e164])
-                : undefined}
-              retryState={faxRetry.state}
-              isStartingNewFax={isStartingNewFax}
-              onRetry={() => void handleFaxRetry()}
-              onStartNewFax={onStartNewFax}
-              onEditNumber={() => handleOpenStep(2)}
-              onEditDocument={() => handleOpenStep(1)}
-              isPaid={isPaid}
-              paymentAction={!isPaid ? (
-                <PaymentCheckout payment={session.payment} quote={quote} onCheckoutOpen={paymentThankYou.expectPayment} />
-              ) : undefined}
-            />
+          delivery
         )}
       </EntryCard>
-      <PaymentThankYouDialog open={paymentThankYou.open} onOpenChange={paymentThankYou.onOpenChange} />
+      {thankYouDialog}
       <EntryGuide animateLayout={!isShowingDelivery} data-guide-position="below">
         <HowItWorks price={price} anchorId="pricing" />
       </EntryGuide>

@@ -53,7 +53,18 @@ const differences: DifferenceItem[] = [
   },
 ]
 
-export function WhyChooseUs() {
+export function WhyChooseUs({ inPopover = false }: { inPopover?: boolean }) {
+  const comparison = (
+    <ComparisonCard
+      data={differences}
+      ourLabel="פקס דיירקט"
+      otherLabel="שירותי פקס אחרים"
+      logo={<Image src="/symbol.svg" alt="" width={32} height={32} className="size-8 shrink-0" />}
+    />
+  )
+
+  if (inPopover) return comparison
+
   return (
     <section
       id="why-us"
@@ -69,12 +80,7 @@ export function WhyChooseUs() {
             למה פקס דיירקט?
           </h2>
         </div>
-        <ComparisonCard
-          data={differences}
-          ourLabel="פקס דיירקט"
-          otherLabel="שירותי פקס אחרים"
-          logo={<Image src="/symbol.svg" alt="" width={32} height={32} className="size-8 shrink-0" />}
-        />
+        {comparison}
       </div>
     </section>
   )

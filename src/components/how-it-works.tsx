@@ -40,7 +40,11 @@ export function HowItWorks({
         <AlertTitle id={headingId}>איך זה עובד?</AlertTitle>
         <AlertDescription className="leading-relaxed">
           מעלים מסמך, מזינים מספר פקס בישראל ושולחים. עוקבים אחר מצב השליחה
-          בזמן אמת, ומשלמים {formatFaxQuote(price)} רק לאחר אישור המסירה,
+          בזמן אמת, ומשלמים{" "}
+          <strong className="font-semibold text-foreground">
+            <bdi dir="ltr">{formatFaxQuote(price)}</bdi>
+          </strong>{" "}
+          רק לאחר אישור המסירה,
           בתשלום חד־פעמי ומאובטח באמצעות PayMe. אין צורך בהרשמה או במנוי.
           המסמך נמחק מהמערכת לאחר 24 שעות.{" "}
           <SupportedFormatsPopover />

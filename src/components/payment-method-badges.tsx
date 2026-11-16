@@ -20,10 +20,11 @@ export function PaymentMethodBadges({
 }) {
   const slotClass = compact
     ? "inline-flex h-4 shrink-0 items-center justify-center"
-    : "flex h-6 w-14 shrink-0 items-center justify-center"
+    : "flex h-6 shrink-0 items-center justify-center px-0.5"
+  const logoScale = compact ? 0.72 : 0.9
 
   return (
-    <span role="group" aria-label="אמצעי תשלום" className={cn("inline-flex max-w-full items-center align-middle", compact ? "flex-nowrap gap-1.5 leading-none" : "flex-wrap gap-1")}>
+    <span role="group" aria-label="אמצעי תשלום" className={cn("inline-flex max-w-full items-center align-middle", compact ? "flex-nowrap gap-1.5 leading-none" : "flex-wrap gap-2")}>
       {includeCreditCard ? (
         <span className={slotClass} role="img" aria-label="כרטיס אשראי" title="כרטיס אשראי">
           <svg aria-hidden="true" width="32" height="22" viewBox="0 0 32 22" fill="none">
@@ -38,13 +39,16 @@ export function PaymentMethodBadges({
         </span>
       ) : null}
       {wallets.map(({ name, src, lightSrc, width, height }) => (
-        <span key={name} className={slotClass}>
+        <span key={name} className={cn(slotClass, !compact && name === "bit" && "me-px")}>
           <Image
             src={onDark && lightSrc ? lightSrc : src}
             alt={name}
-            width={compact ? Math.round(width * 0.72) : width}
-            height={compact ? Math.round(height * 0.72) : height}
-            className={onDark && name === "Apple Pay" ? "brightness-0 invert" : undefined}
+            width={Math.round(width * logoScale)}
+            height={Math.round(height * logoScale)}
+            className={cn(
+              name === "bit" && "-translate-y-px",
+              onDark && name === "Apple Pay" && "brightness-0 invert"
+            )}
           />
         </span>
       ))}

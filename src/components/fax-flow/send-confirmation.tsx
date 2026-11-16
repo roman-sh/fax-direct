@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { formatFaxQuote } from "@/lib/format-fax-quote"
+import { cn } from "@/lib/utils"
 import type { FaxSessionQuote } from "@/shared/session/fax-session.types"
 
 /** Shared by the combined card and the older standalone preview. */
@@ -19,12 +20,16 @@ export function SendConfirmation({
   sendError,
   onSend,
   isPaid = false,
+  includeCreditCard = true,
+  className,
 }: {
   quote: FaxSessionQuote | null
   isSending: boolean
   sendError: string | null
   onSend: () => void
   isPaid?: boolean
+  includeCreditCard?: boolean
+  className?: string
 }) {
   const acknowledgmentId = useId()
   const explanationId = useId()
@@ -41,7 +46,7 @@ export function SendConfirmation({
       aria-labelledby={headingId}
       aria-hidden={!isPresent}
       inert={!isPresent}
-      className="flex h-full flex-col justify-center gap-4 rounded-2xl border border-border p-4 sm:p-5"
+      className={cn("flex h-full flex-col justify-center gap-4 rounded-2xl border border-border p-4 sm:p-5", className)}
     >
       <div className="flex flex-col gap-2">
         <h3 id={headingId} className="text-base font-semibold">
@@ -53,7 +58,7 @@ export function SendConfirmation({
             אם הפקס לא יימסר, לא יידרש תשלום.
           </>}
         </p>
-        {!isPaid ? <PaymentMethodBadges includeCreditCard /> : null}
+        {!isPaid ? <PaymentMethodBadges includeCreditCard={includeCreditCard} /> : null}
       </div>
       <div className="flex items-start gap-2">
         {!isPaid ? <Checkbox

@@ -5,6 +5,7 @@ import { ArrowUpLeft, Plus } from "lucide-react"
 
 import { PaymentMethodBadges } from "@/components/payment-method-badges"
 import { formatFaxQuote } from "@/lib/format-fax-quote"
+import { cn } from "@/lib/utils"
 import { ACCEPTED_DOCUMENT_FORMATS } from "@/shared/document/document-formats"
 import type { FaxSessionQuote } from "@/shared/session/fax-session.types"
 
@@ -12,10 +13,11 @@ type FaqProps = {
   price: FaxSessionQuote
   maxPages: number
   maxFileBytes: number
+  inPopover?: boolean
 }
 
 /** Answers stay in the rendered HTML while the accordion panels are closed. */
-export function Faq({ price, maxPages, maxFileBytes }: FaqProps) {
+export function Faq({ price, maxPages, maxFileBytes, inPopover = false }: FaqProps) {
   const maxMegabytes = new Intl.NumberFormat("he-IL", {
     maximumFractionDigits: 1,
   }).format(maxFileBytes / 1024 / 1024)
@@ -83,21 +85,24 @@ export function Faq({ price, maxPages, maxFileBytes }: FaqProps) {
 
   return (
     <section
-      id="faq"
-      aria-labelledby="faq-title"
-      className="scroll-mt-8 bg-[#e4e2de] px-4 pt-6 pb-10 text-foreground sm:px-6 sm:pt-8 sm:pb-12"
+      id={inPopover ? undefined : "faq"}
+      aria-labelledby={inPopover ? undefined : "faq-title"}
+      className={cn(!inPopover && "scroll-mt-8 bg-[#e4e2de] px-4 pt-6 pb-10 text-foreground sm:px-6 sm:pt-8 sm:pb-12")}
     >
-      <div className="mx-auto grid w-full max-w-6xl gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-12 lg:gap-16">
-        <div className="self-start">
-          <h2 id="faq-title" className="text-2xl leading-tight font-semibold text-balance sm:text-3xl">
+      <div className={cn(
+        "mx-auto grid w-full max-w-6xl",
+        inPopover ? "gap-4" : "gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-12 lg:gap-16"
+      )}>
+        <div className={inPopover ? "order-last border-t border-border/70" : "self-start"}>
+          {!inPopover && <h2 id="faq-title" className="text-2xl leading-tight font-semibold text-balance sm:text-3xl">
             שאלות נפוצות{" "}
             <span className="md:block">על שליחת פקס</span>
-          </h2>
-          <div className="mt-3 flex flex-wrap items-center gap-x-2 text-sm md:mt-6 md:block">
+          </h2>}
+          <div className={cn("mt-3 flex flex-wrap items-center gap-x-2 text-sm", !inPopover && "md:mt-6 md:block")}>
             <p className="text-muted-foreground">לא מצאתם תשובה?</p>
             <a
               href="mailto:support@fax.direct"
-              className="inline-flex min-h-11 items-center gap-2 rounded-sm font-medium text-brand underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring md:mt-2"
+              className={cn("inline-flex min-h-11 items-center gap-2 rounded-sm font-medium text-brand underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring", !inPopover && "md:mt-2")}
             >
               כתבו לנו בדוא״ל
               <ArrowUpLeft aria-hidden="true" className="size-4" />

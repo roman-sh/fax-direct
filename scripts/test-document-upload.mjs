@@ -12,7 +12,7 @@ import { renderToString } from "react-dom/server"
 
 const root = path.resolve(import.meta.dirname, "..")
 const entry = path.join(root, "src/components/fax-sheet.tsx")
-const names = ["CheckCircle2", "Clock", "FilePlus2", "RotateCcw", "DeliveryConfirmationPopover", "FaxLogMessage", "CircleAlert", "CreditCard", "Eye", "FileText", "Phone", "Pencil", "Send", "ArrowLeft", "ArrowRight", "ExternalLink", "Upload", "CardHeading", "ViewerDialog", "ViewerDialogHeader", "PaymentCheckout", "PaymentThankYouDialog", "FaxFlowAnimation", "HowItWorks", "PaymentMethodBadges", "Checkbox", "Label", "Button", "Card", "CardContent", "Input", "Spinner", "LiquidWaveSpinner"]
+const names = ["CheckCircle2", "Clock", "FilePlus2", "RotateCcw", "DeliveryConfirmationPopover", "FaxLogMessage", "CircleAlert", "CreditCard", "Eye", "FileText", "Phone", "Pencil", "Send", "ArrowLeft", "ArrowRight", "ExternalLink", "Upload", "CardHeading", "ViewerDialog", "ViewerDialogHeader", "PaymentCheckout", "PaymentThankYouDialog", "FaxFlowAnimation", "HowItWorks", "PaymentMethodBadges", "Checkbox", "Label", "Button", "Card", "CardContent", "Input", "Spinner", "LiquidWaveSpinner", "InlinePdfPreview", "SendLayoutDocument", "SendLayoutRecipient", "SendLayoutPayment"]
 const result = await build({
   stdin: { contents: `${await readFile(entry, "utf8")}\nexport { HydratedFaxFlow, DocumentStep, FaxDeliveryStatusStep, RecipientForm, RecipientSummary, SendConfirmation, EntryMotion, EntryGuide }; export { DocumentSummary } from "@/components/fax-flow/document-summary"; export { DocumentPreview } from "@/components/fax-flow/document-preview"; export { SummaryAction } from "@/components/fax-flow/summary-action";`, resolveDir: path.dirname(entry), loader: "tsx" },
   bundle: true, write: false, format: "esm", platform: "node", jsx: "automatic",
@@ -45,6 +45,7 @@ const result = await build({
       ...names.map((name) => `export const ${name} = Object.assign(()=>null,{displayName:"${name}"});`),
       `export const useFaxSession=()=>globalThis.uploadTestSession ?? ({});`,
       `export const usePaymentThankYou=()=>({open:false,expectPayment(){},onOpenChange(){}});`,
+      `export const sendLayoutCardClass="send-layout-card";`,
     ].join("\n") } ))
   } }],
 })
@@ -156,6 +157,59 @@ function flow(document = null, initialSession = {}) {
     step: () => runner.find("section").props["data-fax-step"], accepted: () => accepted,
   }
 }
+
+test("split layout uploads supported files and prepares the recipient before sending", async () => {
+  const quote = { amount: "25.00", currency: "ILS" }
+  const recipient = { displayValue: "077-444-8706", e164: "+972774448706" }
+  const source = new File(["image"], "page.png", { type: "image/png" })
+  const document = { ...ready, originalName: source.name }
+  const uploaded = { ...session(document), payment: { isPaid: false } }
+  const requests = []
+  globalThis.fetch = async (url, options) => {
+    requests.push(url)
+    if (url === "/api/session/document") {
+      assert.equal(options.body.get("file").name, source.name)
+      return { ok: true, json: async () => uploaded }
+    }
+    if (url === "/api/session/recipient") {
+      assert.equal(JSON.parse(options.body).recipient, "0774448706")
+      return { ok: true, json: async () => ({ ...uploaded, recipient, quote }) }
+    }
+    assert.equal(url, "/api/session/fax")
+    return { ok: true }
+  }
+  const view = mount(HydratedFaxFlow, {
+    splitLayout: true,
+    session: { ...session(), payment: { isPaid: false } },
+    price: quote, locale: "he-IL", maxFileBytes: 1024, maxPages: 15, beat: 0,
+    onSessionChange(next) { view.update({ session: next }) },
+    onDocumentUploaded(next) { view.update({ session: next }) },
+  })
+  const payment = () => view.find("SendLayoutPayment").props
+  assert.equal(payment().canSend, false)
+  view.find("SendLayoutRecipient").props.onRecipientChange("0774448706")
+  assert.equal(payment().canSend, false)
+  assert.deepEqual(requests, [])
+
+  view.find("SendLayoutDocument").props.onFileSelect(source)
+  await tick()
+  assert.equal(payment().canSend, true)
+  assert.equal(
+    view.find("SendLayoutDocument").props.preview.props.file,
+    undefined,
+    "converted uploads use the prepared PDF"
+  )
+  payment().live.onSend()
+  assert.deepEqual(requests, ["/api/session/document"], "send still needs a saved recipient and quote")
+  assert.equal(await payment().live.onPrepare(), true)
+  assert.deepEqual(payment().quote, quote)
+  payment().live.onSend()
+  await tick()
+  assert.deepEqual(requests, ["/api/session/document", "/api/session/recipient", "/api/session/fax"])
+  assert.equal(view.find("SendLayoutDocument"), null)
+  assert.equal(view.find("DocumentSummary").props.readOnly, true)
+  assert.equal(view.find("FaxDeliveryStatusStep").props.pageCount, document.pageCount)
+})
 
 test("selection uploads once; preparation waits; ready reveals phone in the same card", async () => {
   let calls = 0, respond
