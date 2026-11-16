@@ -31,6 +31,7 @@ export default async function Home() {
     <SendLayoutShell price={config.price} {...config.fax}>
       <FaxSheet
         splitLayout
+        allowPayAfterDelivery={config.payment.allowPayAfterDelivery}
         locale="he-IL"
         maxFileBytes={config.fax.maxFileBytes}
         maxPages={config.fax.maxPages}

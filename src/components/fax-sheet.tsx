@@ -40,6 +40,7 @@ import {
 import type { FaxSessionData, FaxSessionQuote } from "@/shared/session/fax-session.types"
 
 type FaxSheetProps = {
+  allowPayAfterDelivery: boolean
   locale: FaxUiLocale
   maxFileBytes: number
   maxPages: number
@@ -137,6 +138,7 @@ export function FaxSheet(props: FaxSheetProps) {
 
 /** Coordinates local input with the authoritative Durable Object session. */
 function HydratedFaxFlow({
+  allowPayAfterDelivery,
   locale,
   maxFileBytes,
   maxPages,
@@ -568,6 +570,7 @@ function HydratedFaxFlow({
         <section aria-label="תשלום ושליחה" className={sendLayoutCardClass}>
           <SendLayoutPayment
             key={reviewInputKey}
+            allowPayAfterDelivery={allowPayAfterDelivery}
             canSend={readyToReview}
             quote={hasSavedRecipient ? quote : null}
             live={{

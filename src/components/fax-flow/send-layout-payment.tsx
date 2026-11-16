@@ -14,10 +14,12 @@ import type { FaxSessionQuote } from "@/shared/session/fax-session.types"
 const methodButtonClass = "h-12 min-w-0 rounded-[6px]"
 
 export function SendLayoutPayment({
+  allowPayAfterDelivery,
   canSend,
   quote,
   live,
 }: {
+  allowPayAfterDelivery: boolean
   canSend: boolean
   quote: FaxSessionQuote | null
   live?: {
@@ -51,7 +53,7 @@ export function SendLayoutPayment({
         >
           {live?.isPaid ? "אישור ושליחה חוזרת" : "לתשלום ושליחה"}
         </Button>
-        {!live?.isPaid && <Button
+        {allowPayAfterDelivery && !live?.isPaid && <Button
           type="button"
           variant="link"
           size="lg"

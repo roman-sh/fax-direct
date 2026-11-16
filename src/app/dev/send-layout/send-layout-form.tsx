@@ -54,6 +54,7 @@ export function SendLayoutForm() {
       <section aria-label="תשלום ושליחה" className={sendLayoutCardClass}>
         <SendLayoutPayment
           key={canSend ? "ready" : "incomplete"}
+          allowPayAfterDelivery={marketConfig.payment.allowPayAfterDelivery}
           canSend={canSend}
           quote={{ amount: marketConfig.price.amount, currency: "ILS" }}
         />

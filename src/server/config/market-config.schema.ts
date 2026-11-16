@@ -15,6 +15,7 @@ export const marketConfigSchema = z
         productName: z.string().min(1),
         language: z.string().min(1),
         methods: z.array(paymentMethodSchema).min(1),
+        allowPayAfterDelivery: z.boolean().default(true),
       })
       .strict(),
     price: z
