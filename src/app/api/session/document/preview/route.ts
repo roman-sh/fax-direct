@@ -6,6 +6,11 @@ import { DOCUMENT_STATUS } from "@/shared/session/fax-session-status"
 
 export const runtime = "nodejs"
 
+/** Streams the session's prepared PDF from the Worker to the inline preview. */
+export async function GET(): Promise<Response> {
+  return openPreview("pdf")
+}
+
 /**
  * Issues a read-only preview URL for the current browser's prepared PDF.
  *
@@ -16,6 +21,10 @@ export const runtime = "nodejs"
  * URL is returned; no R2 credentials or write URL are exposed to the client.
  */
 export async function POST(): Promise<Response> {
+  return openPreview("signed-url")
+}
+
+async function openPreview(kind: "pdf" | "signed-url"): Promise<Response> {
   try {
     const sessionId = await getExistingFaxBrowserSessionId()
 
@@ -44,15 +53,21 @@ export async function POST(): Promise<Response> {
       )
     }
 
-    // Session metadata can outlive the temporary R2 object. Report its removal
-    // before handing the viewer a link that cannot load a document.
-    if (!(await env.FAX_DOCUMENTS.head(document.objectKey))) {
-      return errorResponse(
-        "DOCUMENT_UNAVAILABLE",
-        "המסמך כבר אינו זמין לתצוגה מקדימה.",
-        404
-      )
+    if (kind === "pdf") {
+      const storedPdf = await env.FAX_DOCUMENTS.get(document.objectKey)
+      if (!storedPdf) return documentUnavailable()
+
+      return new Response(storedPdf.body, {
+        headers: {
+          "Content-Type": "application/pdf",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      })
     }
+
+    // The native viewer uses a signed URL. Check that the temporary file still exists.
+    if (!(await env.FAX_DOCUMENTS.head(document.objectKey))) return documentUnavailable()
 
     const { readUrl } = await createR2DocumentUrls(document.objectKey, env)
 
@@ -62,13 +77,21 @@ export async function POST(): Promise<Response> {
   } catch {
     // Signed URLs grant document access. Do not log a URL, credentials or
     // provider error details that could contain either of them.
-    console.error("Could not create a document preview URL.")
+    console.error(kind === "pdf" ? "Could not stream the prepared PDF." : "Could not create a document preview URL.")
     return errorResponse(
       "PREVIEW_UNAVAILABLE",
       "לא הצלחנו לפתוח את התצוגה המקדימה. נסו שוב.",
       503
     )
   }
+}
+
+function documentUnavailable(): Response {
+  return errorResponse(
+    "DOCUMENT_UNAVAILABLE",
+    "המסמך כבר אינו זמין לתצוגה מקדימה.",
+    404
+  )
 }
 
 function errorResponse(code: string, message: string, status: number): Response {

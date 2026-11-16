@@ -221,6 +221,11 @@ Workflow step that stores the transmission.
 
 ### Prepared PDF preview
 
+The inline preview renders a freshly uploaded PDF from the local file.
+Converted uploads and restored sessions use `GET /api/session/document/preview`,
+which checks the browser session and streams the prepared PDF from R2 through the
+Worker. The browser fetch stays on the app's origin.
+
 The summary's Preview button opens our modal with the browser's native PDF
 viewer through `<embed type="application/pdf">`, without an external viewer
 service. A visible separate-tab link provides a fallback for browsers that do
@@ -243,7 +248,7 @@ The URL does not extend R2 retention: deletion makes the PDF unavailable before
 the URL expires. Replacing the document under the same R2 key also changes what
 that URL reads.
 
-The browser loads the PDF directly from R2. Preview does not write changes back
+The native viewer loads the PDF directly from R2. Preview does not write changes back
 to the stored fax document, even if a native viewer offers local editing or
 download controls. The separate SimplePDF editing link in the upload card is
 unchanged.

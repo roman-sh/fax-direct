@@ -123,15 +123,7 @@ export default function InlinePdfPreviewRenderer({
 }
 
 async function loadPreparedPdf(signal: AbortSignal): Promise<ArrayBuffer> {
-  const response = await fetch("/api/session/document/preview", {
-    method: "POST",
-    cache: "no-store",
-    signal,
-  })
-  if (!response.ok) throw new Error("Prepared PDF is unavailable.")
-  const { url } = (await response.json()) as { url?: unknown }
-  if (typeof url !== "string") throw new Error("Missing prepared PDF URL.")
-  const pdf = await fetch(url, { signal, cache: "no-store" })
+  const pdf = await fetch("/api/session/document/preview", { signal, cache: "no-store" })
   if (!pdf.ok) throw new Error("Could not load the prepared PDF.")
   return pdf.arrayBuffer()
 }
