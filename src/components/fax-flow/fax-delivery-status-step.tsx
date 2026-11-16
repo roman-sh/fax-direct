@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { motion } from "motion/react"
 import {
   CheckCircle2,
@@ -29,7 +29,7 @@ import type { FaxRetryState } from "@/components/fax-flow/use-fax-retry"
 import { Button } from "@/components/ui/button"
 import { CardContent } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
-import { formatFaxDeliveryEstimate } from "@/lib/format-fax-delivery-estimate"
+import { estimateFaxPageSeconds, formatFaxDeliveryEstimate } from "@/lib/format-fax-delivery-estimate"
 import { cn } from "@/lib/utils"
 import { FAX_STATUS } from "@/shared/session/fax-session-status"
 import type {
@@ -60,6 +60,14 @@ type FaxDeliveryStatusStepProps = {
   onSendConfirmation?: (email: string) => Promise<void>
   /** Read-only summaries share their motion identities with the entry panels. */
   summaries?: { document: ReactNode; recipient: ReactNode }
+  /** The send layout shows its read-only details above the transmission card. */
+  stacked?: boolean
+  /** The dev preview can hide the timestamp for comparison. */
+  showLastUpdate?: boolean
+  /** Lets the local preview compress the time between simulated polls. */
+  previewTimeScale?: number
+  /** Simulates the browser's first-page delay notice without touching session storage. */
+  previewDelayReached?: boolean
 }
 
 type DeliveryTone = "active" | "delayed" | "success" | "failure"
@@ -71,10 +79,8 @@ type DeliveryPresentation = {
 }
 
 /**
- * Replaces confirmation after send acknowledgment, keeping the attachment and
- * recipient on the right while transmission expands into the remaining space.
- * Renders delivery progress exclusively from `session.fax` snapshots;
- * the activity feed below is presentation history and never drives state.
+ * Replaces confirmation after send acknowledgment.
+ * The page count and delivery outcome come from `session.fax` snapshots.
  */
 export function FaxDeliveryStatusStep({
   fax,
@@ -94,22 +100,104 @@ export function FaxDeliveryStatusStep({
   isPaid = false,
   onSendConfirmation,
   summaries,
+  stacked = false,
+  showLastUpdate = stacked,
+  previewTimeScale,
+  previewDelayReached,
 }: FaxDeliveryStatusStepProps) {
   const [isSendingConfirmation, setIsSendingConfirmation] = useState(false)
   const formatters = useMemo(
     () => createFaxMessageFormatters(locale),
     [locale]
   )
-  const entries = useFaxActivityLog(fax, formatters, beat, delayScope)
+  const { entries, observation } = useFaxActivityLog(fax, formatters, beat, delayScope, !stacked, previewDelayReached)
   const presentation = getDeliveryPresentation(fax)
   const isFailed = fax?.status === FAX_STATUS.FAILED
   // A failed fax keeps retry and editing actions in the current session.
   // A delivered fax offers a fresh session for another document.
   const isDelivered = fax?.status === FAX_STATUS.DELIVERED
+  const firstPageDelayed = stacked && observation?.firstPageDelayed === true &&
+    fax?.pagesSent === 0 && !isFailed && !isDelivered
   // Zero-page failures hide the progress row; partial transmissions retain it.
   const pageProgress = !isFailed || (fax.pagesSent !== null && fax.pagesSent > 0)
-    ? <FaxPageProgress fax={fax} pageCount={pageCount} tone={presentation.tone} alignLogLeft={Boolean(summaries)} />
+    ? <FaxPageProgress
+        fax={fax}
+        pageCount={pageCount}
+        tone={firstPageDelayed ? "delayed" : presentation.tone}
+        alignLogLeft={Boolean(summaries)}
+        estimateBeat={stacked ? observation?.lastUpdatedAt ?? 0 : undefined}
+        paused={firstPageDelayed}
+        previewTimeScale={previewTimeScale}
+        showLabels={stacked}
+      />
     : null
+  const failureMessage = isFailed ? formatFaxSnapshotMessage(fax, formatters) : null
+  const actions = isFailed ? (
+    <FaxFailureActions
+      errorCode={fax.error}
+      retryState={retryState}
+      onRetry={onRetry}
+      onEditNumber={onEditNumber}
+      onEditDocument={onEditDocument}
+    />
+  ) : isDelivered ? paymentAction ?? (
+    <Button
+      type="button"
+      size="lg"
+      variant="outline"
+      className="gap-2 px-3.5 has-data-[icon=inline-start]:ps-3.5"
+      disabled={isStartingNewFax || isSendingConfirmation}
+      onClick={onStartNewFax}
+    >
+      {isStartingNewFax ? <Spinner data-icon="inline-start" /> : <FilePlus2 data-icon="inline-start" />}
+      שליחת פקס נוסף
+    </Button>
+  ) : null
+  const Heading = stacked ? "h2" : "h3"
+  const status = (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3" role="status">
+      <div className="flex min-w-0 items-center gap-3">
+        <DeliveryStateIcon tone={presentation.tone} />
+        <Heading className={cn("text-lg font-semibold", TONE_TEXT_CLASS[presentation.tone])}>
+          {presentation.title}
+        </Heading>
+      </div>
+      {isDelivered && isPaid && (
+        <span className="ms-auto shrink-0 -rotate-6 cursor-default select-none rounded-md border-2 border-success/40 px-3 py-0.5 text-base font-semibold text-success/80">
+          שולם
+        </span>
+      )}
+    </div>
+  )
+  const confirmation = isDelivered && (
+    <DeliveryConfirmationPopover
+      disabled={isStartingNewFax}
+      inActivityLog={stacked}
+      onSendingChange={setIsSendingConfirmation}
+      onSendConfirmation={onSendConfirmation}
+    />
+  )
+  const activity = <FaxActivityLog
+    entries={entries}
+    dir={locale === "he-IL" ? "rtl" : "ltr"}
+    stacked={stacked}
+    lastUpdatedAt={showLastUpdate ? observation?.lastUpdatedAt : undefined}
+    footer={stacked ? confirmation : undefined}
+  />
+
+  if (stacked) {
+    return (
+      <>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          {status}
+          {actions}
+        </div>
+        {failureMessage && <p className="text-sm text-destructive">{failureMessage}</p>}
+        {pageProgress}
+        {activity}
+      </>
+    )
+  }
 
   return (
     <>
@@ -120,39 +208,9 @@ export function FaxDeliveryStatusStep({
           body's height untouched in every state. */}
       <CardHeading
         title="סטטוס השליחה"
-        description={
-          isFailed
-            ? formatFaxSnapshotMessage(fax, formatters)
-            : presentation.description
-        }
+        description={failureMessage ?? presentation.description}
         descriptionTone={isFailed ? "destructive" : "muted"}
-        actions={
-          isFailed ? (
-            <FaxFailureActions
-              errorCode={fax.error}
-              retryState={retryState}
-              onRetry={onRetry}
-              onEditNumber={onEditNumber}
-              onEditDocument={onEditDocument}
-            />
-          ) : isDelivered ? paymentAction ?? (
-            <Button
-              type="button"
-              size="lg"
-              variant="outline"
-              className="gap-2 px-3.5 has-data-[icon=inline-start]:ps-3.5"
-              disabled={isStartingNewFax || isSendingConfirmation}
-              onClick={onStartNewFax}
-            >
-              {isStartingNewFax ? (
-                <Spinner data-icon="inline-start" />
-              ) : (
-                <FilePlus2 data-icon="inline-start" />
-              )}
-              שליחת פקס נוסף
-            </Button>
-          ) : null
-        }
+        actions={actions}
       />
       <CardContent
         className={cn(
@@ -196,28 +254,12 @@ export function FaxDeliveryStatusStep({
               )}
             >
               <div className="flex flex-col gap-2">
-                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3" role="status">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <DeliveryStateIcon tone={presentation.tone} />
-                    <h3 className={cn("text-lg font-semibold", TONE_TEXT_CLASS[presentation.tone])}>
-                      {presentation.title}
-                    </h3>
-                  </div>
-                  {isDelivered && isPaid ? (
-                    <span className="ms-auto shrink-0 -rotate-6 cursor-default select-none rounded-md border-2 border-success/40 px-3 py-0.5 text-base font-semibold text-success/80">
-                      שולם
-                    </span>
-                  ) : null}
-                </div>
-                {isDelivered ? (
+                {status}
+                {confirmation && (
                   <div className="flex flex-col items-start gap-2 ps-10">
-                    <DeliveryConfirmationPopover
-                      disabled={isStartingNewFax}
-                      onSendingChange={setIsSendingConfirmation}
-                      onSendConfirmation={onSendConfirmation}
-                    />
+                    {confirmation}
                   </div>
-                ) : null}
+                )}
               </div>
 
               {summaries ? pageProgress : (
@@ -228,7 +270,7 @@ export function FaxDeliveryStatusStep({
                 />
               )}
             </div>
-            <FaxActivityLog entries={entries} dir={locale === "he-IL" ? "rtl" : "ltr"} />
+            {activity}
           </motion.div>
         </div>
       </CardContent>
@@ -519,17 +561,52 @@ function FaxPageProgress({
   pageCount,
   tone,
   alignLogLeft = false,
+  estimateBeat,
+  paused = false,
+  previewTimeScale = 1,
+  showLabels = false,
 }: {
   fax: FaxSessionFax | null
   pageCount: number | null
   tone: DeliveryTone
   alignLogLeft?: boolean
+  estimateBeat?: number
+  paused?: boolean
+  previewTimeScale?: number
+  showLabels?: boolean
 }) {
   const pagesSent = fax?.pagesSent
   // Before the provider reports totals, fall back to the stored page count so
   // the counter never shows "0 / 0" for a known document.
   const pagesTotal =
     fax && fax.pagesSubmitted > 0 ? fax.pagesSubmitted : (pageCount ?? 0)
+  const confirmedPages = pagesSent ?? 0
+  const isSending = fax?.status === FAX_STATUS.SENDING
+  const canEstimate = estimateBeat !== undefined && confirmedPages < pagesTotal &&
+    (isSending || fax?.status === FAX_STATUS.SERVICE_DELAYED)
+  const [estimate, setEstimate] = useState<{ page: number; startedAt: number; fraction: number } | null>(null)
+
+  // Recalculate only as snapshots arrive. A quiet connection leaves the bar
+  // still, and the estimated fill stops short of the next confirmed page.
+  useEffect(() => {
+    if (!canEstimate) {
+      setEstimate(null)
+      return
+    }
+    if (!isSending || paused) return
+
+    const now = performance.now()
+    setEstimate((previous) => {
+      if (!previous || previous.page !== confirmedPages) {
+        return { page: confirmedPages, startedAt: now, fraction: 0 }
+      }
+
+      const elapsedSeconds = (now - previous.startedAt) * previewTimeScale / 1000
+      const fraction = Math.min(elapsedSeconds / estimateFaxPageSeconds(confirmedPages), 0.85)
+      return fraction > previous.fraction ? { ...previous, fraction } : previous
+    })
+  }, [canEstimate, confirmedPages, estimateBeat, isSending, paused, previewTimeScale])
+  const estimatedPageFraction = canEstimate && estimate?.page === confirmedPages ? estimate.fraction : 0
   // A rough estimate for the whole fax, not a countdown as pages are sent.
   const showDuration = pagesTotal > 0 && tone !== "success" && tone !== "failure"
   // This measures delivery milestones, not elapsed time: queueing contributes
@@ -550,27 +627,45 @@ function FaxPageProgress({
     case FAX_STATUS.SENDING:
     case FAX_STATUS.SERVICE_DELAYED:
     case FAX_STATUS.FAILED:
-      // A delay or partial failure retains the page-based position. Repeated
-      // snapshots do not advance it; a retry's fresh `queued` resets the bar.
+      // Use confirmed pages on failure. A temporary service delay holds any
+      // estimate in place, and a fresh queued status starts a new estimate.
       percent = 15 + (
         pagesTotal > 0
-          ? Math.min((pagesSent ?? 0) / pagesTotal, 1) * 80
+          ? Math.min((confirmedPages + estimatedPageFraction) / pagesTotal, 1) * 80
           : 0
       )
       break
   }
 
+  const lastProgress = useRef<number | null>(null)
+  const displayedPercent = paused ? lastProgress.current ?? percent : percent
+  useLayoutEffect(() => {
+    if (!paused) lastProgress.current = percent
+  }, [paused, percent])
+
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-        <bdi dir="ltr" className="font-medium tabular-nums">
-          {pagesSent ?? 0} / {pagesTotal > 0 ? pagesTotal : "—"}
-        </bdi>
+      <div className={cn("flex items-center text-sm", showLabels ? "justify-between gap-x-2" : "flex-wrap gap-x-4 gap-y-1")}>
+        <span className={cn("inline-flex items-center", showLabels ? "gap-1" : "gap-1.5")}>
+          {showLabels && (
+            <span className="inline-flex items-center gap-1 text-xs leading-tight text-muted-foreground">
+              <FileText className="size-4.5 shrink-0" aria-hidden="true" />
+              עמודים שנשלחו
+            </span>
+          )}
+          <bdi dir={showLabels ? "rtl" : "ltr"} className={cn("font-medium tabular-nums", showLabels && "whitespace-nowrap")}>
+            {pagesSent ?? 0}{showLabels ? " מתוך " : " / "}{pagesTotal > 0 ? pagesTotal : "—"}
+          </bdi>
+        </span>
         {showDuration && (
-          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-            <Clock className="size-3.5" aria-hidden="true" />
-            <span className="sr-only">זמן שליחה משוער: </span>
-            <span>{formatFaxDeliveryEstimate(pagesTotal)}</span>
+          <span className={cn("inline-flex items-center text-muted-foreground", showLabels ? "gap-1" : "gap-1.5")}>
+            <Clock className={showLabels ? "size-4.5 shrink-0" : "size-3.5"} aria-hidden="true" />
+            <span className={showLabels ? "text-xs leading-tight" : "sr-only"}>
+              {showLabels ? "זמן משוער" : "זמן שליחה משוער: "}
+            </span>
+            <span className={showLabels ? "font-medium whitespace-nowrap text-foreground" : undefined}>
+              {formatFaxDeliveryEstimate(pagesTotal)}
+            </span>
           </span>
         )}
       </div>
@@ -579,7 +674,8 @@ function FaxPageProgress({
         aria-label="התקדמות שליחת הפקס"
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={Math.round(percent)}
+        aria-valuenow={Math.round(displayedPercent)}
+        aria-valuetext={canEstimate ? `נשלחו ${confirmedPages} מתוך ${pagesTotal} עמודים` : undefined}
         className={cn(
           "h-1.5 overflow-hidden bg-muted",
           // The centered log is max-w-xl. Mirror only its left inset; keep
@@ -590,32 +686,50 @@ function FaxPageProgress({
       >
         <div
           className={cn(
-            "h-full transition-[width] duration-500 ease-out",
+            "h-full",
+            tone !== "failure" && "transition-[width] duration-500 ease-out motion-reduce:transition-none",
             TONE_BAR_CLASS[tone]
           )}
-          style={{ width: `${percent}%` }}
+          style={{ width: `${displayedPercent}%` }}
         />
       </div>
     </div>
   )
 }
 
-function FaxActivityLog({ entries, dir }: {
+function FaxActivityLog({ entries, dir, stacked, lastUpdatedAt, footer }: {
   entries: FaxActivityEntry[]
   dir: "rtl" | "ltr"
+  stacked: boolean
+  lastUpdatedAt?: number
+  footer?: ReactNode
 }) {
   const scrollRef = useRef<HTMLOListElement>(null)
   const isPinnedToLatestRef = useRef(true)
+  const [pointToConfirmation, setPointToConfirmation] = useState(false)
   const isEmpty = entries.length === 0
+  const hasFooter = Boolean(footer)
+  const markerClass = cn("shrink-0 text-brand select-none", stacked && "w-3 text-center")
 
-  // Follow the newest entry unless the user scrolled up to read history.
   useEffect(() => {
+    if (!hasFooter) {
+      setPointToConfirmation(false)
+      return
+    }
+
+    const timer = setTimeout(() => setPointToConfirmation(true), 1000)
+    return () => clearTimeout(timer)
+  }, [hasFooter])
+
+  // Scroll after the new row is laid out and before it can paint clipped.
+  // A user who scrolled up to read history keeps their position.
+  useLayoutEffect(() => {
     const list = scrollRef.current
 
     if (list && isPinnedToLatestRef.current) {
       list.scrollTop = list.scrollHeight
     }
-  }, [entries])
+  }, [entries, hasFooter])
 
   function handleScroll() {
     const list = scrollRef.current
@@ -632,7 +746,7 @@ function FaxActivityLog({ entries, dir }: {
   // the centred summary drop, and a fax failing mid-flight would jolt the rows
   // downward at the exact moment the customer is reading them. Reserving it as
   // an invisible copy keeps the two heights from drifting apart.
-  if (isEmpty) {
+  if (isEmpty && !stacked) {
     return (
       <div
         aria-hidden="true"
@@ -644,51 +758,79 @@ function FaxActivityLog({ entries, dir }: {
     )
   }
 
-  return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
-      <h4 className="text-xs font-medium text-muted-foreground">פעילות</h4>
-      <ol
-        ref={scrollRef}
-        onScroll={handleScroll}
-        role="log"
-        aria-live="polite"
-        aria-relevant="additions"
-        className="h-24 overflow-y-auto rounded-md border border-border bg-muted/40 px-3 py-2"
-      >
-        {entries.map((entry, index) => {
-          const stepsFromNewest = entries.length - 1 - index
-          const isNewest = stepsFromNewest === 0
+  const log = (
+    <ol
+      ref={scrollRef}
+      onScroll={handleScroll}
+      role="log"
+      aria-live="polite"
+      aria-relevant="additions"
+      className={cn(
+        "overflow-y-auto",
+        stacked ? "min-h-0 flex-1 [overflow-anchor:none]" : "h-24 rounded-md border border-border bg-muted/40 px-3 py-2"
+      )}
+    >
+      {entries.map((entry, index) => {
+        const stepsFromNewest = entries.length - 1 - index
+        const isNewest = stepsFromNewest === 0
 
-          return (
-            <li
-              key={entry.id}
-              style={{ opacity: Math.max(1 - stepsFromNewest * 0.16, 0.4) }}
+        return (
+          <li
+            key={entry.id}
+            style={stacked ? undefined : { opacity: Math.max(1 - stepsFromNewest * 0.16, 0.4) }}
+            className={cn(
+              "flex items-baseline py-0.5 text-sm leading-5",
+              stacked ? "gap-0.5" : "gap-2",
+              isNewest
+                ? "font-medium text-foreground"
+                : "text-muted-foreground"
+            )}
+          >
+            {/* Written pointing away from the text and rendered pointing at
+                it. This is one of Unicode's mirrored pairs, so a right-facing
+                character is drawn left-facing inside a right-to-left line;
+                choosing it by how it should look leaves it aimed off the edge
+                of the card. */}
+            <span
+              aria-hidden="true"
               className={cn(
-                "flex items-baseline gap-2 py-0.5 text-sm",
-                isNewest
-                  ? "font-medium text-foreground"
-                  : "text-muted-foreground"
+                markerClass,
+                (!isNewest || (hasFooter && pointToConfirmation)) && "invisible"
               )}
             >
-              {/* Written pointing away from the text and rendered pointing at
-                  it. This is one of Unicode's mirrored pairs, so a right-facing
-                  character is drawn left-facing inside a right-to-left line;
-                  choosing it by how it should look leaves it aimed off the edge
-                  of the card. */}
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "shrink-0 select-none",
-                  isNewest ? "text-brand" : "invisible"
-                )}
-              >
-                ›
-              </span>
-              <FaxLogMessage message={entry.message} dir={dir} />
-            </li>
-          )
-        })}
-      </ol>
+              ›
+            </span>
+            {stacked ? <span dir={dir} className="min-w-0 flex-1 whitespace-pre-wrap">{entry.message}</span>
+              : <FaxLogMessage message={entry.message} dir={dir} />}
+          </li>
+        )
+      })}
+    </ol>
+  )
+
+  return (
+    <div className={cn("flex w-full flex-col gap-2", !stacked && "mx-auto max-w-xl")}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <h4 className="font-medium">פעילות</h4>
+        {lastUpdatedAt !== undefined && (
+          <span>עדכון אחרון <time dateTime={new Date(lastUpdatedAt).toISOString()} dir="ltr" className="font-mono tabular-nums">
+            {new Date(lastUpdatedAt).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+          </time></span>
+        )}
+      </div>
+      {stacked ? (
+        // Four 1.5rem rows. The confirmation action occupies the last row
+        // after delivery, so adding it only shrinks the scrollable area.
+        <div data-fax-activity-box className="box-content flex h-24 flex-col rounded-md border border-border bg-muted/40 py-2 ps-2 pe-3">
+          {log}
+          {hasFooter && (
+            <div className="flex h-6 shrink-0 items-stretch gap-0.5 text-sm leading-5">
+              <span aria-hidden="true" className={cn(markerClass, "self-center", !pointToConfirmation && "invisible")}>›</span>
+              {footer}
+            </div>
+          )}
+        </div>
+      ) : log}
     </div>
   )
 }

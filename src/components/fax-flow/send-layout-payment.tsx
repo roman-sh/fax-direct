@@ -18,10 +18,12 @@ export function SendLayoutPayment({
   canSend,
   quote,
   live,
+  onPreviewSend,
 }: {
   allowPayAfterDelivery: boolean
   canSend: boolean
   quote: FaxSessionQuote | null
+  onPreviewSend?: () => void
   live?: {
     isPaid: boolean
     isPreparing: boolean
@@ -34,7 +36,6 @@ export function SendLayoutPayment({
 }) {
   const [stage, setStage] = useState<"actions" | "methods" | "confirmation">("actions")
   const [showBit, setShowBit] = useState(false)
-  const [sendPreviewed, setSendPreviewed] = useState(false)
 
   async function openConfirmation() {
     if (live && !(await live.onPrepare())) return
@@ -75,7 +76,6 @@ export function SendLayoutPayment({
       onClick={() => {
         setStage("actions")
         setShowBit(false)
-        setSendPreviewed(false)
       }}
       className="text-muted-foreground"
     >
@@ -92,11 +92,10 @@ export function SendLayoutPayment({
           isPaid={live?.isPaid}
           isSending={live?.isSending ?? false}
           sendError={live?.sendError ?? null}
-          onSend={live?.onSend ?? (() => setSendPreviewed(true))}
+          onSend={() => (live?.onSend ?? onPreviewSend)?.()}
           includeCreditCard={false}
           className="h-auto border-0 p-0 sm:p-0"
         />
-        {sendPreviewed && <p role="status" className="text-sm text-muted-foreground">הדגמת השליחה הושלמה.</p>}
         <div className="flex justify-end">{back}</div>
       </>
     )

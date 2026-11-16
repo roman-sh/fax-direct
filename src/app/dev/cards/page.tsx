@@ -7,6 +7,7 @@ import marketConfig from "../../../../config/market.il.json"
 import { HeartbeatPreview } from "@/app/dev/heartbeat-preview"
 
 import { PreviewCase, PreviewPage, useLocalStep } from "@/app/dev/_preview"
+import { TransmissionPreview } from "@/app/dev/send-layout/transmission-preview"
 import { DocumentStep } from "@/components/fax-flow/document-step"
 import { DocumentSummary } from "@/components/fax-flow/document-summary"
 import { EntryCard, EntryGuide, EntryMotion } from "@/components/fax-flow/entry-motion"
@@ -105,6 +106,15 @@ export default function CardDeckPreview() {
       intro="Immediate upload comes first, followed by payment, confirmation, and delivery previews. All actions here are local simulations."
     >
       <UploadProgressPreview />
+      <section id="fax-transmission" className="flex scroll-mt-6 flex-col gap-3">
+        <h2 className="font-mono text-sm font-semibold">Fax transmission</h2>
+        <TransmissionPreview
+          document={DOCUMENT}
+          failureDocument={{ ...DOCUMENT, originalName: "one_page.pdf", pageCount: 1 }}
+          recipient={{ e164: "+97231234567", displayValue: "03-1234567" }}
+          quote={QUOTE}
+        />
+      </section>
       <HeartbeatPreview />
       <section id="payment-thank-you" className="flex scroll-mt-6 flex-col gap-3">
         <h2 className="font-mono text-sm font-semibold">Payment thank-you modal</h2>

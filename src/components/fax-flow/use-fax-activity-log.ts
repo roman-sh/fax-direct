@@ -8,7 +8,7 @@ import {
   getFaxSnapshotFingerprint,
   type FaxMessageFormatters,
 } from "@/components/fax-flow/fax-status-messages"
-import { takeZeroPageDelayNotice } from "@/components/fax-flow/zero-page-delay-storage"
+import { observeZeroPageDelay } from "@/components/fax-flow/zero-page-delay-storage"
 import { FAX_STATUS } from "@/shared/session/fax-session-status"
 import type { FaxSessionFax } from "@/shared/session/fax-session.types"
 
@@ -23,10 +23,9 @@ let nextEntryId = 0
 
 /**
  * Maintains the bounded, presentation-only activity history for the delivery
- * status card. Fresh socket snapshots publish a message even when progress is
- * unchanged. An identical last line is replaced, not duplicated, so its new
- * ID restarts the flying-letter entrance. The feed is never persisted; after a
- * refresh it reseeds from the current authoritative snapshot only. The delay
+ * status card. The legacy animated log replays identical polls. The stacked
+ * layout keeps those rows still. On refresh, the log starts with the current
+ * authoritative snapshot. The delay
  * timer and its once-per-attempt flag are kept separately in sessionStorage.
  *
  * Page progress and status transitions are recorded independently. A provider
@@ -37,12 +36,16 @@ export function useFaxActivityLog(
   fax: FaxSessionFax | null,
   formatters: FaxMessageFormatters,
   beat = 0,
-  delayScope?: string
-): FaxActivityEntry[] {
+  delayScope?: string,
+  replayRepeated = true,
+  previewDelayReached = false
+) {
   const [entries, setEntries] = useState<FaxActivityEntry[]>([])
+  const [observation, setObservation] = useState<{ lastUpdatedAt: number; firstPageDelayed: boolean } | null>(null)
   const lastFingerprintRef = useRef<string | null>(null)
   const previousFaxRef = useRef<FaxSessionFax | null>(null)
   const lastBeatRef = useRef(0)
+  const previewNoticeShown = useRef(false)
 
   useEffect(() => {
     const fingerprint = getFaxSnapshotFingerprint(fax)
@@ -86,15 +89,24 @@ export function useFaxActivityLog(
       )
     }
 
-    // Every fresh snapshot supplies the current message. A sending snapshot
-    // with a newly sent page already has that message in the progress line.
-    if (!(fax?.status === FAX_STATUS.SENDING && pagesAdvanced)) {
+    // A sending snapshot that advances a page already added the progress line.
+    if ((!isUnchanged || replayRepeated) && !(fax?.status === FAX_STATUS.SENDING && pagesAdvanced)) {
       messages.push(formatFaxSnapshotMessage(fax, formatters))
     }
 
-    if (isFreshSnapshot && delayScope && takeZeroPageDelayNotice(delayScope, fax)) {
-      messages.push(String(formatters.progressStatusToMessageMap.sendingDelay.format()))
+    if (isFreshSnapshot && fax) {
+      const now = Date.now()
+      const delay = delayScope ? observeZeroPageDelay(delayScope, fax, now) : "waiting"
+      const previewDelayed = previewDelayReached && fax.pagesSent === 0 && fax.status === FAX_STATUS.SENDING
+      if (delay === "started" || (previewDelayed && !previewNoticeShown.current)) {
+        messages.push(String(formatters.progressStatusToMessageMap.sendingDelay.format()))
+      }
+      previewNoticeShown.current = previewDelayed
+
+      if (!replayRepeated) setObservation({ lastUpdatedAt: now, firstPageDelayed: delay !== "waiting" || previewDelayed })
     }
+
+    if (messages.length === 0) return
 
     const newEntries = messages.map((message) => ({
       id: nextEntryId++,
@@ -104,12 +116,16 @@ export function useFaxActivityLog(
     setEntries((previous) => {
       const next = [...previous]
       for (const entry of newEntries) {
-        if (next.at(-1)?.message === entry.message) next.pop()
+        if (next.at(-1)?.message === entry.message) {
+          if (!replayRepeated) continue
+          next.pop()
+        }
         next.push(entry)
       }
+      if (!replayRepeated && next.length === previous.length) return previous
       return next.slice(-MAX_VISIBLE_ENTRIES)
     })
-  }, [fax, formatters, beat, delayScope])
+  }, [fax, formatters, beat, delayScope, replayRepeated, previewDelayReached])
 
-  return entries
+  return { entries, observation }
 }

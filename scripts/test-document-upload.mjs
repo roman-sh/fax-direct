@@ -36,7 +36,7 @@ const result = await build({
       export const Tooltip={Root:component("TooltipRoot"),Trigger:component("TooltipTrigger"),Portal:component("TooltipPortal"),Positioner:component("TooltipPositioner"),Popup:component("TooltipPopup")};
     ` }))
     builder.onResolve({ filter: /^react$/ }, () => ({ path: "react", namespace: "hooks" }))
-    builder.onLoad({ filter: /.*/, namespace: "hooks" }, () => ({ contents: `export const useState=(...a)=>globalThis.uploadTestHooks.state(...a); export const useRef=(...a)=>globalThis.uploadTestHooks.ref(...a); export const useEffect=(...a)=>globalThis.uploadTestHooks.effect(...a); export const useMemo=(...a)=>globalThis.uploadTestHooks.memo(...a); export const useId=()=>globalThis.uploadTestHooks.id();` }))
+    builder.onLoad({ filter: /.*/, namespace: "hooks" }, () => ({ contents: `export const useState=(...a)=>globalThis.uploadTestHooks.state(...a); export const useRef=(...a)=>globalThis.uploadTestHooks.ref(...a); export const useEffect=(...a)=>globalThis.uploadTestHooks.effect(...a); export const useLayoutEffect=useEffect; export const useMemo=(...a)=>globalThis.uploadTestHooks.memo(...a); export const useId=()=>globalThis.uploadTestHooks.id();` }))
     builder.onResolve({ filter: /^lucide-react$|^@\/components\// }, (args) => {
       if (/\/(use-document-selection|use-document-upload|document-step|document-summary|document-preview|document-details|fax-delivery-status-step|fax-status-messages|use-fax-activity-log|zero-page-delay-storage|recipient-step|recipient-summary|summary-action|send-confirmation|use-recipient-save|use-fax-send|use-fax-retry|entry-motion)$/.test(args.path)) return
       return { path: args.path, namespace: "stubs" }
@@ -251,6 +251,8 @@ test("split layout uploads supported files and prepares the recipient before sen
   assert.deepEqual(requests, ["/api/session/document", "/api/session/recipient", "/api/session/fax"])
   assert.equal(view.find("SendLayoutDocument"), null)
   assert.equal(view.find("DocumentSummary").props.readOnly, true)
+  assert.equal(view.find("RecipientSummary").props.onEdit, undefined)
+  assert.equal(view.find("FaxDeliveryStatusStep").props.stacked, true)
   assert.equal(view.find("FaxDeliveryStatusStep").props.pageCount, document.pageCount)
 })
 
@@ -1338,6 +1340,137 @@ function deliveryPreview(fax = null, additionalProps = {}) {
     ...additionalProps,
   })
 }
+
+test("stacked delivery keeps progress above bounded activity and payment alongside the final status", ({ mock }) => {
+  mock.timers.enable({ apis: ["setTimeout"] })
+  const view = deliveryPreview(null, { stacked: true, summaries: undefined })
+  assert.equal(view.find("DocumentDetails"), null)
+  const sections = view.find("fragment").props.children
+  const progress = view.find("FaxPageProgress")
+  const activity = view.find("FaxActivityLog")
+  assert.ok(sections.includes(progress) && sections.indexOf(progress) < sections.indexOf(activity))
+  const log = mount(activity.type, activity.props)
+  const box = (rendered) => rendered.findWhere(node => node.props?.["data-fax-activity-box"] !== undefined)
+  const boxClass = box(log).props.className
+  assert.match(boxClass, /\bbox-content\b.*\bh-24\b/)
+  assert.match(log.find("ol").props.className, /\boverflow-y-auto\b/)
+  const latestRow = () => log.find("ol").props.children.at(-1)
+  const latestMarker = () => latestRow().props.children[0]
+  assert.match(latestRow().props.className, /\bgap-0\.5\b/)
+  assert.match(latestMarker().props.className, /\bw-3\b/)
+  assert.doesNotMatch(latestMarker().props.className, /\binvisible\b/)
+  assert.equal(box(mount(activity.type, { ...activity.props, entries: [] })).props.className, boxClass)
+  const progressRow = mount(progress.type, progress.props)
+  assert.match(progressRow.find("FileText").props.className, /\bsize-4\.5\b/)
+  assert.match(progressRow.find("Clock").props.className, /\bsize-4\.5\b/)
+
+  const pay = { type: "preview-payment", props: {} }
+  view.update({ fax: { status: "delivered", pagesSent: 2, pagesSubmitted: 2, error: null }, paymentAction: pay })
+  assert.ok(view.find("h2"))
+  assert.ok(view.find("fragment").props.children[0].props.children.includes(pay))
+  assert.equal(view.find("DeliveryConfirmationPopover"), null, "confirmation lives only in the activity box")
+  log.update(view.find("FaxActivityLog").props)
+  assert.equal(box(log).props.className, boxClass)
+  const footer = () => box(log).props.children[1].props.children
+  assert.equal(footer()[1].type.displayName, "DeliveryConfirmationPopover")
+  assert.equal(footer()[1].props.inActivityLog, true)
+  mock.timers.tick(999)
+  assert.doesNotMatch(latestMarker().props.className, /\binvisible\b/)
+  assert.match(footer()[0].props.className, /\binvisible\b/)
+  mock.timers.tick(1)
+  assert.match(latestMarker().props.className, /\bw-3\b.*\binvisible\b/)
+  assert.doesNotMatch(footer()[0].props.className, /\binvisible\b/)
+  assert.equal(mount(progress.type, view.find("FaxPageProgress").props).find("Clock"), null)
+})
+
+test("stacked delivery estimates only within the current page and keeps identical log rows still", ({ mock }) => {
+  let now = 0
+  mock.method(performance, "now", () => now)
+  mock.method(Date, "now", () => now)
+  const fax = { status: "sending", pagesSent: 0, pagesSubmitted: 2, error: null }
+  const view = deliveryPreview(fax, { stacked: true, summaries: undefined, beat: 1 })
+  const activity = () => view.find("FaxActivityLog")
+  const initialEntries = activity().props.entries
+  const progress = mount(view.find("FaxPageProgress").type, view.find("FaxPageProgress").props)
+  const percent = () => progress.findWhere(node => node.props?.role === "progressbar").props["aria-valuenow"]
+  assert.equal(percent(), 15)
+
+  now = 10_000
+  assert.equal(percent(), 15, "time alone does not advance the estimate")
+  view.update({ fax: { ...fax }, beat: 2 })
+  assert.equal(activity().props.entries, initialEntries)
+  const log = mount(activity().type, activity().props)
+  assert.equal(log.find("FaxLogMessage"), null)
+  assert.equal(log.find("time").props.dateTime, new Date(now).toISOString())
+  progress.update(view.find("FaxPageProgress").props)
+  assert.equal(percent(), 19)
+
+  now = 90_000
+  progress.update({ estimateBeat: 3 })
+  assert.equal(percent(), 49, "long waits stop at 85% of the first page")
+  assert.deepEqual(progress.find("bdi").props.children, [0, " מתוך ", 2])
+  progress.update({ fax: { ...fax, pagesSent: 1 }, estimateBeat: 4 })
+  assert.equal(percent(), 55, "a confirmed page starts a fresh estimate")
+  now += 10_000
+  progress.update({ estimateBeat: 5 })
+  assert.equal(percent(), 68, "the second page uses the shorter estimate")
+  progress.update({ fax: { ...fax, status: "finalizing", pagesSent: 2 }, estimateBeat: 6 })
+  assert.equal(percent(), 95)
+  progress.update({ fax: { ...fax, status: "delivered", pagesSent: 2 }, estimateBeat: 7 })
+  assert.equal(percent(), 100)
+})
+
+test("first-page delay freezes the amber bar while fresh polls advance the timestamp", ({ mock }) => {
+  let now = 0
+  mock.method(Date, "now", () => now)
+  mock.method(performance, "now", () => now)
+  const fax = { status: "sending", pagesSent: 0, pagesSubmitted: 2, error: null }
+  const view = deliveryPreview(fax, { stacked: true, summaries: undefined, beat: 1, delayScope: "first-page-delay-test" })
+  const progressProps = () => view.find("FaxPageProgress").props
+  const progress = mount(view.find("FaxPageProgress").type, progressProps())
+  const width = () => progress.findWhere(node => node.props?.role === "progressbar").props.children.props.style.width
+  const poll = (time, beat, snapshot = fax) => {
+    now = time
+    view.update({ fax: { ...snapshot }, beat })
+    if (view.find("FaxPageProgress")) progress.update(progressProps())
+  }
+
+  poll(74_999, 2)
+  assert.equal(progressProps().tone, "active")
+  const widthBeforeDelay = width()
+  poll(75_000, 3)
+  assert.equal(progressProps().tone, "delayed")
+  assert.equal(width(), widthBeforeDelay)
+  const delayedLog = view.find("FaxActivityLog").props
+  assert.match(delayedLog.entries.at(-1).message, /יותר זמן מהרגיל/)
+
+  poll(80_000, 4)
+  const laterLog = view.find("FaxActivityLog").props
+  assert.equal(laterLog.entries, delayedLog.entries)
+  assert.equal(laterLog.lastUpdatedAt, 80_000)
+  assert.equal(width(), widthBeforeDelay)
+
+  poll(90_000, 5, { ...fax, pagesSent: 1 })
+  assert.equal(progressProps().tone, "active")
+  assert.equal(width(), "55%")
+  poll(100_000, 6, { ...fax, status: "failed", error: "NO_ANSWER" })
+  assert.equal(view.find("FaxPageProgress"), null)
+  assert.match(view.find("FaxActivityLog").props.entries.at(-1).message, /אין מענה/)
+})
+
+test("activity follows the newest row until the user scrolls up", () => {
+  const activity = deliveryPreview(null, { stacked: true }).find("FaxActivityLog")
+  const log = mount(activity.type, activity.props)
+  const list = { scrollTop: 0, scrollHeight: 150, clientHeight: 100 }
+  log.find("ol").props.ref.current = list
+  log.update({ entries: [...activity.props.entries, { id: 101, message: "Page sent" }] })
+  assert.equal(list.scrollTop, 150)
+
+  list.scrollTop = 20
+  log.find("ol").props.onScroll()
+  log.update({ entries: [...activity.props.entries, { id: 102, message: "Delivered" }] })
+  assert.equal(list.scrollTop, 20)
+})
 
 test("entry keeps shared Motion identities while delivery layout is static and responsive", () => {
   const entry = mount(DocumentStep, { document: ready, storedDocument: ready, file: null,

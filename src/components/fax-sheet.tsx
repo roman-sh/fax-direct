@@ -260,6 +260,18 @@ function HydratedFaxFlow({
   const pageCount = readyDocument?.pageCount ?? null
   const hasStarted = file !== null || session.document !== null || activeStep === 3
   const isShowingDelivery = (splitLayout || activeStep === 3) && isDeliveryPhase && !isAwaitingResend
+  const transmissionCard = useRef<HTMLElement>(null)
+  const wasShowingDelivery = useRef(isShowingDelivery)
+
+  useEffect(() => {
+    // After Send, move focus from the removed button to the new status card.
+    // A restored delivery should leave the user's scroll position alone.
+    if (splitLayout && isShowingDelivery && !wasShowingDelivery.current) {
+      transmissionCard.current?.focus()
+    }
+    wasShowingDelivery.current = isShowingDelivery
+  }, [isShowingDelivery, splitLayout])
+
   const canReview = !isShowingDelivery && activeStep === 3 &&
     readyDocument !== null && session.recipient !== null && (quote !== null || isPaid) &&
     (!splitLayout || hasSavedRecipient)
@@ -460,6 +472,7 @@ function HydratedFaxFlow({
 
   const delivery = (
     <FaxDeliveryStatusStep
+      stacked={splitLayout}
       summaries={!splitLayout && readyDocument && session.recipient ? {
         document: <DocumentSummary document={readyDocument} readOnly />,
         recipient: <RecipientSummary recipient={session.recipient} />,
@@ -499,7 +512,14 @@ function HydratedFaxFlow({
             <RecipientSummary recipient={session.recipient} />
           )}
           {readyDocument && <DocumentSummary document={readyDocument} readOnly />}
-          <Card className="gap-0 py-0">{delivery}</Card>
+          <section
+            ref={transmissionCard}
+            tabIndex={-1}
+            aria-label="סטטוס השליחה"
+            className={`${sendLayoutCardClass} focus:outline-none`}
+          >
+            {delivery}
+          </section>
           {thankYouDialog}
         </div>
       )

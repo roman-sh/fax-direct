@@ -8,9 +8,11 @@ import { z } from "zod"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { cn } from "@/lib/utils"
 
 type DeliveryConfirmationPopoverProps = {
   disabled: boolean
+  inActivityLog?: boolean
   onSendingChange: (sending: boolean) => void
   /** Dev previews supply a simulated sender in place of the session API. */
   onSendConfirmation?: (email: string) => Promise<void>
@@ -28,6 +30,7 @@ const emailSchema = z.email()
 /** Collects an email and sends confirmation for the current delivered fax. */
 export function DeliveryConfirmationPopover({
   disabled,
+  inActivityLog = false,
   onSendingChange,
   onSendConfirmation = sendDeliveryConfirmation,
 }: DeliveryConfirmationPopoverProps) {
@@ -71,7 +74,7 @@ export function DeliveryConfirmationPopover({
         disabled={disabled}
         className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-medium text-success underline decoration-success/40 underline-offset-4 transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40 disabled:cursor-default disabled:opacity-60"
       >
-        <Mail aria-hidden="true" className="size-3.5" />
+        <Mail aria-hidden="true" className={cn("size-3.5 shrink-0", inActivityLog && "order-last")} />
         קבלת אישור מסירה
       </Popover.Trigger>
       <Popover.Portal>
