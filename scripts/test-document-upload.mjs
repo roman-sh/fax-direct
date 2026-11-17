@@ -1346,6 +1346,10 @@ test("stacked delivery keeps progress above bounded activity and payment alongsi
   const view = deliveryPreview(null, { stacked: true, summaries: undefined })
   assert.equal(view.find("DocumentDetails"), null)
   const sections = view.find("fragment").props.children
+  const header = () => view.find("fragment").props.children[0]
+  const headerClass = header().props.className
+  assert.match(headerClass, /\bflex-wrap\b/)
+  assert.equal(header().props.children[1], null)
   const progress = view.find("FaxPageProgress")
   const activity = view.find("FaxActivityLog")
   assert.ok(sections.includes(progress) && sections.indexOf(progress) < sections.indexOf(activity))
@@ -1367,7 +1371,9 @@ test("stacked delivery keeps progress above bounded activity and payment alongsi
   const pay = { type: "preview-payment", props: {} }
   view.update({ fax: { status: "delivered", pagesSent: 2, pagesSubmitted: 2, error: null }, paymentAction: pay })
   assert.ok(view.find("h2"))
-  assert.ok(view.find("fragment").props.children[0].props.children.includes(pay))
+  assert.equal(header().props.className, headerClass)
+  assert.match(header().props.children[1].props.className, /\bh-7 shrink-0 items-center\b/)
+  assert.equal(header().props.children[1].props.children, pay)
   assert.equal(view.find("DeliveryConfirmationPopover"), null, "confirmation lives only in the activity box")
   log.update(view.find("FaxActivityLog").props)
   assert.equal(box(log).props.className, boxClass)
@@ -1401,7 +1407,8 @@ test("stacked delivery estimates only within the current page and keeps identica
   assert.equal(activity().props.entries, initialEntries)
   const log = mount(activity().type, activity().props)
   assert.equal(log.find("FaxLogMessage"), null)
-  assert.equal(log.find("time").props.dateTime, new Date(now).toISOString())
+  const timestamp = log.find("FaxLastUpdateTime")
+  assert.equal(mount(timestamp.type, timestamp.props).find("time").props.dateTime, new Date(now).toISOString())
   progress.update(view.find("FaxPageProgress").props)
   assert.equal(percent(), 18)
 
@@ -1418,6 +1425,29 @@ test("stacked delivery estimates only within the current page and keeps identica
   assert.equal(percent(), 95)
   progress.update({ fax: { ...fax, status: "delivered", pagesSent: 2 }, estimateBeat: 7 })
   assert.equal(percent(), 100)
+})
+
+test("last update ticks through intermediate seconds and settles on the new snapshot", ({ mock }) => {
+  mock.timers.enable({ apis: ["setInterval"] })
+  const start = new Date(2026, 10, 17, 4, 59, 55).getTime()
+  const view = deliveryPreview(null, { stacked: true })
+  const activity = view.find("FaxActivityLog")
+  const log = mount(activity.type, { ...activity.props, lastUpdatedAt: start })
+  const timestamp = log.find("FaxLastUpdateTime")
+  const clock = mount(timestamp.type, timestamp.props)
+  const shown = () => clock.find("time").props.children
+  assert.equal(shown(), "04:59:55")
+
+  const next = start + 10_000
+  clock.update({ timestamp: next })
+  assert.equal(shown(), "04:59:55")
+  assert.equal(clock.find("time").props.dateTime, new Date(next).toISOString())
+  for (const expected of ["04:59:56", "04:59:57", "04:59:58", "04:59:59", "05:00:00", "05:00:01", "05:00:02", "05:00:03", "05:00:04", "05:00:05"]) {
+    mock.timers.tick(40)
+    assert.equal(shown(), expected)
+  }
+  mock.timers.tick(1_000)
+  assert.equal(shown(), "05:00:05")
 })
 
 test("first-page delay freezes the amber bar while fresh polls advance the timestamp", ({ mock }) => {

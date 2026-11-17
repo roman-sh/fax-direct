@@ -4,7 +4,6 @@ import { useState } from "react"
 
 import { usePayment, type PaymentStartState } from "@/components/fax-flow/use-payment"
 import { PaymentStatusMessage } from "@/components/fax-flow/payment-status-message"
-import ButtonLiquid from "@/components/shadcn-space/button/button-liquid"
 import { Button } from "@/components/ui/button"
 import { ViewerDialog, ViewerDialogHeader } from "@/components/ui/viewer-dialog"
 import { formatFaxQuote } from "@/lib/format-fax-quote"
@@ -61,9 +60,9 @@ export function PaymentCheckout({
       open={isOpen}
       onOpenChange={handleOpenChange}
       trigger={
-        <ButtonLiquid disabled={!quote}>
+        <Button type="button" disabled={!quote}>
           לתשלום <bdi dir="ltr">{formatFaxQuote(quote)}</bdi>
-        </ButtonLiquid>
+        </Button>
       }
     >
       <ViewerDialogHeader

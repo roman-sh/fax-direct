@@ -254,10 +254,7 @@ export function SendLayoutDocument({
           className="flex min-h-40 w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-input bg-muted/30 p-4 text-center transition-colors hover:border-brand hover:bg-brand-subtle/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <Upload aria-hidden="true" className="size-6 text-brand" />
-          <span className="flex flex-col gap-1">
-            <span className="text-sm font-semibold">בחרו מסמך או תמונה</span>
-            <span className="text-xs text-muted-foreground">או גררו לכאן קובץ מהמחשב</span>
-          </span>
+          <span className="text-sm font-semibold">בחרו מסמך או תמונה</span>
           <span className="text-xs text-muted-foreground">{formats?.length === 1 && `${formats[0].toUpperCase()} · `}עד {maxPages} עמודים · עד <bdi dir="ltr">{formatFileSize(maxFileBytes)}</bdi></span>
         </button>
       )}

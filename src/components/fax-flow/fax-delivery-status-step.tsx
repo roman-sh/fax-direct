@@ -191,7 +191,11 @@ export function FaxDeliveryStatusStep({
       <>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           {status}
-          {actions}
+          {isDelivered ? (
+            // Match the title's line height so the button stays centered
+            // without making the header taller when it fits beside the title.
+            <div className="ms-auto flex h-7 shrink-0 items-center">{actions}</div>
+          ) : actions}
         </div>
         {failureMessage && <p className="text-sm text-destructive">{failureMessage}</p>}
         {pageProgress}
@@ -647,26 +651,26 @@ function FaxPageProgress({
   }, [paused, percent])
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className={cn("flex items-center text-sm", showLabels ? "justify-between gap-x-2" : "flex-wrap gap-x-4 gap-y-1")}>
-        <span className={cn("inline-flex items-center", showLabels ? "gap-1" : "gap-1.5")}>
+    <div className={cn("flex flex-col gap-2", showLabels && "@container")}>
+      <div className={cn("flex flex-wrap items-center gap-y-1 text-sm", showLabels ? "justify-between gap-x-2" : "gap-x-4")}>
+        <span className={cn("inline-flex items-center", showLabels ? "gap-0.5 whitespace-nowrap @max-[20rem]:gap-1.5 sm:gap-1" : "gap-1.5")}>
           {showLabels && (
-            <span className="inline-flex items-center gap-1 text-xs leading-tight text-muted-foreground">
+            <span className="inline-flex items-center gap-0.5 text-xs leading-tight text-muted-foreground sm:gap-1">
               <FileText className="size-4.5 shrink-0" aria-hidden="true" />
-              עמודים שנשלחו
+              <span className="@max-[20rem]:sr-only">עמודים שנשלחו</span>
             </span>
           )}
-          <bdi dir={showLabels ? "rtl" : "ltr"} className={cn("font-medium tabular-nums", showLabels && "whitespace-nowrap")}>
+          <bdi dir={showLabels ? "rtl" : "ltr"} className="font-medium tabular-nums">
             {pagesSent ?? 0}{showLabels ? " מתוך " : " / "}{pagesTotal > 0 ? pagesTotal : "—"}
           </bdi>
         </span>
         {showDuration && (
-          <span className={cn("inline-flex items-center text-muted-foreground", showLabels ? "gap-1" : "gap-1.5")}>
+          <span className={cn("inline-flex items-center text-muted-foreground", showLabels ? "ms-auto gap-0.5 whitespace-nowrap @max-[20rem]:gap-1.5 sm:gap-1" : "gap-1.5")}>
             <Clock className={showLabels ? "size-4.5 shrink-0" : "size-3.5"} aria-hidden="true" />
-            <span className={showLabels ? "text-xs leading-tight" : "sr-only"}>
+            <span className={showLabels ? "text-xs leading-tight @max-[20rem]:sr-only" : "sr-only"}>
               {showLabels ? "זמן משוער" : "זמן שליחה משוער: "}
             </span>
-            <span className={showLabels ? "font-medium whitespace-nowrap text-foreground" : undefined}>
+            <span className={showLabels ? "font-medium text-foreground" : undefined}>
               {formatFaxDeliveryEstimate(pagesTotal)}
             </span>
           </span>
@@ -697,6 +701,44 @@ function FaxPageProgress({
         />
       </div>
     </div>
+  )
+}
+
+const LAST_UPDATE_TIME_FORMAT = new Intl.DateTimeFormat("he-IL", {
+  hour: "2-digit", minute: "2-digit", second: "2-digit",
+})
+
+/** Tick toward the latest snapshot time, capping longer gaps at ten steps. */
+function FaxLastUpdateTime({ timestamp }: { timestamp: number }) {
+  const targetSecond = Math.floor(timestamp / 1_000)
+  const [shownSecond, setShownSecond] = useState(targetSecond)
+  const shownSecondRef = useRef(targetSecond)
+
+  useEffect(() => {
+    const start = shownSecondRef.current
+    const secondsToAdvance = targetSecond - start
+    if (secondsToAdvance <= 0) {
+      shownSecondRef.current = targetSecond
+      setShownSecond(targetSecond)
+      return
+    }
+
+    const steps = Math.min(secondsToAdvance, 10)
+    let step = 0
+    const timer = setInterval(() => {
+      step += 1
+      const next = start + Math.floor(secondsToAdvance * step / steps)
+      shownSecondRef.current = next
+      setShownSecond(next)
+      if (step === steps) clearInterval(timer)
+    }, 40)
+    return () => clearInterval(timer)
+  }, [targetSecond])
+
+  return (
+    <time dateTime={new Date(timestamp).toISOString()} dir="ltr" className="font-mono tabular-nums">
+      {LAST_UPDATE_TIME_FORMAT.format(shownSecond * 1_000)}
+    </time>
   )
 }
 
@@ -816,9 +858,7 @@ function FaxActivityLog({ entries, dir, stacked, lastUpdatedAt, footer }: {
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <h4 className="font-medium">פעילות</h4>
         {lastUpdatedAt !== undefined && (
-          <span>עדכון אחרון <time dateTime={new Date(lastUpdatedAt).toISOString()} dir="ltr" className="font-mono tabular-nums">
-            {new Date(lastUpdatedAt).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
-          </time></span>
+          <span>עדכון אחרון <FaxLastUpdateTime timestamp={lastUpdatedAt} /></span>
         )}
       </div>
       {stacked ? (
