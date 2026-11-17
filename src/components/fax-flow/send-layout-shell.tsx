@@ -1,8 +1,8 @@
+import { Info } from "lucide-react"
 import Image from "next/image"
 import type { ReactNode } from "react"
 
 import { AppBar } from "@/components/app-bar"
-import { Faq } from "@/components/faq"
 import { HowItWorks } from "@/components/how-it-works"
 import { SiteFooter } from "@/components/site-footer"
 import { WhyChooseUs } from "@/components/why-choose-us"
@@ -25,12 +25,25 @@ export function SendLayoutShell({
         <AppBar information={{
           "why-us": <WhyChooseUs inPopover />,
           pricing: <HowItWorks price={price} />,
-          faq: <Faq inPopover price={price} maxPages={maxPages} maxFileBytes={maxFileBytes} />,
+          faq: { price, maxPages, maxFileBytes },
         }} />
       </div>
       <main id="send-fax" className="flex-1 px-4 pt-4 pb-6 sm:px-8 sm:pt-5 sm:pb-10 lg:col-start-1 lg:row-start-2">
         <div className="mx-auto flex w-full max-w-[700px] flex-col gap-8">
-          <h1 className="text-2xl font-bold sm:text-3xl">שליחת פקס</h1>
+          <div className="flex flex-col items-start sm:flex-row sm:items-baseline sm:gap-4">
+            <h1 className="text-2xl font-bold sm:text-3xl">שליחת פקס</h1>
+            <div className="flex items-center text-sm text-muted-foreground">
+              <span>תשלום חד־פעמי לאחר המסירה</span>
+              <a
+                href="#payment-faq"
+                aria-label="פרטי תשלום"
+                aria-haspopup="dialog"
+                className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <Info aria-hidden="true" className="size-4" />
+              </a>
+            </div>
+          </div>
           {children}
         </div>
       </main>

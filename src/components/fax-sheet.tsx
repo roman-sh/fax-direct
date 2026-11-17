@@ -590,7 +590,7 @@ function HydratedFaxFlow({
           )}
         />
         {isPreparingDocument && <PdfPreviewWarmup />}
-        <section aria-label="תשלום ושליחה" className={sendLayoutCardClass}>
+        <section aria-label="שליחת הפקס" className={sendLayoutCardClass}>
           <SendLayoutPayment
             key={reviewInputKey}
             allowPayAfterDelivery={allowPayAfterDelivery}

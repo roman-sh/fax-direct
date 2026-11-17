@@ -9,15 +9,18 @@ import { cn } from "@/lib/utils"
 import { ACCEPTED_DOCUMENT_FORMATS } from "@/shared/document/document-formats"
 import type { FaxSessionQuote } from "@/shared/session/fax-session.types"
 
+export const PAYMENT_FAQ_ID = "payment-faq"
+
 type FaqProps = {
   price: FaxSessionQuote
   maxPages: number
   maxFileBytes: number
   inPopover?: boolean
+  openPaymentQuestion?: boolean
 }
 
 /** Answers stay in the rendered HTML while the accordion panels are closed. */
-export function Faq({ price, maxPages, maxFileBytes, inPopover = false }: FaqProps) {
+export function Faq({ price, maxPages, maxFileBytes, inPopover = false, openPaymentQuestion = false }: FaqProps) {
   const maxMegabytes = new Intl.NumberFormat("he-IL", {
     maximumFractionDigits: 1,
   }).format(maxFileBytes / 1024 / 1024)
@@ -34,7 +37,9 @@ export function Faq({ price, maxPages, maxFileBytes, inPopover = false }: FaqPro
           </p>
           <p className="my-2">
             ניתן לשלם בכרטיס אשראי או בארנקים דיגיטליים:{" "}
-            <PaymentMethodBadges />
+            <span className="relative -top-0.5">
+              <PaymentMethodBadges includeCreditCard />
+            </span>
           </p>
           <p>
             סליקה באמצעות{" "}
@@ -110,10 +115,11 @@ export function Faq({ price, maxPages, maxFileBytes, inPopover = false }: FaqPro
           </div>
         </div>
 
-        <Accordion.Root keepMounted className="min-w-0 divide-y divide-border/70">
+        <Accordion.Root defaultValue={openPaymentQuestion ? ["payment"] : undefined} keepMounted className="min-w-0 divide-y divide-border/70">
           {questions.map(({ id, question, answer }, index) => (
             <Accordion.Item
               key={id}
+              id={id === "payment" ? PAYMENT_FAQ_ID : undefined}
               value={id}
               className="group/item"
             >

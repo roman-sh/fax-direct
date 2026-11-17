@@ -4,8 +4,9 @@ import { Drawer } from "@base-ui/react/drawer"
 import { ChevronLeft, Menu, X } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
-import { useCallback, useEffect, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useState, type ComponentProps, type ReactNode } from "react"
 
+import { Faq, PAYMENT_FAQ_ID } from "@/components/faq"
 import { cn } from "@/lib/utils"
 
 const navigationItems = [
@@ -15,14 +16,19 @@ const navigationItems = [
 ] as const
 
 type SectionId = (typeof navigationItems)[number]["id"]
+type DrawerTarget = SectionId | typeof PAYMENT_FAQ_ID
+type DrawerInformation = Record<Exclude<SectionId, "faq">, ReactNode> & {
+  faq: Pick<ComponentProps<typeof Faq>, "price" | "maxPages" | "maxFileBytes">
+}
 
 const menuItemClass = "flex min-h-11 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 text-start text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
 const headerButtonClass = "grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
 
-export function AppBar({ information }: { information?: Record<SectionId, ReactNode> }) {
+export function AppBar({ information }: { information?: DrawerInformation }) {
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const [linkedSection, setLinkedSection] = useState<SectionId | null>(null)
+  const [linkedSection, setLinkedSection] = useState<DrawerTarget | null>(null)
   const hasInformation = information !== undefined
+  const showPaymentAnswer = linkedSection === PAYMENT_FAQ_ID
 
   useEffect(() => {
     if (!hasInformation) return
@@ -114,7 +120,14 @@ export function AppBar({ information }: { information?: Record<SectionId, ReactN
                   {navigationItems.map(({ label, id }) => (
                     <section key={id} id={id}>
                       {id !== "pricing" && <h2 className="mb-3 text-base font-semibold">{label}</h2>}
-                      {information[id]}
+                      {id === "faq" ? (
+                        <Faq
+                          key={showPaymentAnswer ? PAYMENT_FAQ_ID : id}
+                          {...information.faq}
+                          inPopover
+                          openPaymentQuestion={showPaymentAnswer}
+                        />
+                      ) : information[id]}
                     </section>
                   ))}
                 </div>
@@ -136,7 +149,8 @@ export function AppBar({ information }: { information?: Record<SectionId, ReactN
   )
 }
 
-function sectionForHash(hash: string): SectionId | null {
+function sectionForHash(hash: string): DrawerTarget | null {
+  if (hash === "#" + PAYMENT_FAQ_ID) return PAYMENT_FAQ_ID
   return navigationItems.find(({ id }) => hash === "#" + id)?.id ?? null
 }
 
