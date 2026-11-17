@@ -1573,3 +1573,20 @@ test("failed delivery retains retry/edit actions and hides zero-page progress, n
   view.update({ fax: { ...props.fax, pagesSent: 1 } })
   assert.equal(view.find("FaxPageProgress").props.fax.pagesSent, 1)
 })
+
+test("failed split-layout faxes offer retry with read-only summaries", () => {
+  const fax = { status: "failed", pagesSent: 0, pagesSubmitted: 2, error: "NO_ANSWER" }
+  for (const isPaid of [false, true]) {
+    const view = mount(HydratedFaxFlow, {
+      splitLayout: true,
+      session: { document: ready, fax, recipient: savedRecipient, quote, payment: { isPaid } },
+      price: quote, locale: "he-IL", maxFileBytes: 1024, maxPages: 15, beat: 0,
+    })
+    assert.equal(view.find("RecipientSummary").props.onEdit, undefined)
+    assert.equal(view.find("DocumentSummary").props.readOnly, true)
+    const delivery = view.find("FaxDeliveryStatusStep")
+    const failure = mount(delivery.type, delivery.props).find("FaxFailureActions")
+    const actions = mount(failure.type, failure.props).flush().props.children[0].props.children
+    assert.deepEqual(actions.map(action => action.props.children.at(-1)), ["שליחה מחדש"])
+  }
+})

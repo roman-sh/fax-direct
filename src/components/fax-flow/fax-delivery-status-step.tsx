@@ -138,8 +138,8 @@ export function FaxDeliveryStatusStep({
       errorCode={fax.error}
       retryState={retryState}
       onRetry={onRetry}
-      onEditNumber={onEditNumber}
-      onEditDocument={onEditDocument}
+      onEditNumber={stacked ? undefined : onEditNumber}
+      onEditDocument={stacked ? undefined : onEditDocument}
     />
   ) : isDelivered ? paymentAction ?? (
     <Button
@@ -377,9 +377,8 @@ function getFailureGuidance(
 }
 
 /**
- * Contextual actions for a final failure. All three recovery paths stay
- * available; the semantic failure code only decides which one is presented
- * as the primary suggestion.
+ * The stacked layout retries with the saved inputs. The older delivery
+ * layout still passes its contextual edit callbacks.
  */
 function FaxFailureActions({
   errorCode,
@@ -391,8 +390,8 @@ function FaxFailureActions({
   errorCode: FaxFailureSemanticCode | null
   retryState: FaxRetryState
   onRetry: () => void
-  onEditNumber: () => void
-  onEditDocument: () => void
+  onEditNumber?: () => void
+  onEditDocument?: () => void
 }) {
   const { primary, edit } = getFailureGuidance(errorCode)
   const isRetrying = retryState.status === "starting"
@@ -407,14 +406,14 @@ function FaxFailureActions({
     icon: ReactNode
     onClick: () => void
   } | null =
-    edit === "editDocument"
+    edit === "editDocument" && onEditDocument
       ? {
           action: "editDocument",
           label: "החלפת המסמך",
           icon: <FileText data-icon="inline-start" />,
           onClick: onEditDocument,
         }
-      : edit === "editNumber"
+      : edit === "editNumber" && onEditNumber
         ? {
             action: "editNumber",
             label: "עריכת מספר הפקס",
