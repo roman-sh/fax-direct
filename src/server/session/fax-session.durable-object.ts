@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers"
-import { and, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
+import { and, eq, isNotNull, sql } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/durable-sqlite"
 
 import faxSessionSchemaSql from "@/server/session/fax-session.sql"
@@ -230,49 +230,45 @@ export class FaxSession extends DurableObject<CloudflareEnv> {
     }
   }
 
-  /**
-   * Initializes the accepted document with `processing` status.
-   *
-   * On success, `updateSession()` returns the updated session and broadcasts it
-   * to connected clients. Returns `null` without broadcasting when another
-   * document is already processing.
-   */
-  async initializeDocument(
+  /** Checks whether an upload is allowed, initializes it, and publishes the session. */
+  async processDocumentUpload(
     document: FaxSessionDocumentFile
-  ): Promise<FaxSessionData | null> {
+  ): Promise<FaxSessionData> {
     return this.updateSession(() => {
-      const updated = this.db
-        .update(faxSessionTable)
-        .set({
-          documentObjectKey: document.objectKey,
-          documentOriginalName: document.originalName,
-          documentPageCount: null,
-          documentSizeBytes: document.sizeBytes,
-          documentFormat: null,
-          documentStatus: DOCUMENT_STATUS.processing,
-          documentError: null,
-          quoteAmount: null,
-          quoteCurrency: null,
-          ...this.clearFailedDelivery(),
-          updatedAt: sql`CURRENT_TIMESTAMP`,
-        })
-        .where(
-          and(
-            eq(faxSessionTable.id, SESSION_ROW_ID),
-            or(
-              isNull(faxSessionTable.documentStatus),
-              ne(
-                faxSessionTable.documentStatus,
-                DOCUMENT_STATUS.processing
-              )
-            )
-          )
-        )
-        .returning({ id: faxSessionTable.id })
-        .get()
+      // Keep the status check and update synchronous so another upload cannot
+      // start between them.
+      this.assertDocumentUploadAllowed()
+      this.initializeDocument(document)
 
-      return updated !== undefined
+      return true
     })
+  }
+
+  private assertDocumentUploadAllowed(): void {
+    if (this.readSessionRow().documentStatus === DOCUMENT_STATUS.processing) {
+      throw new Error("DOCUMENT_PROCESSING")
+    }
+  }
+
+  /** Resets the document fields for a new upload and marks it as processing. */
+  private initializeDocument(document: FaxSessionDocumentFile): void {
+    this.db
+      .update(faxSessionTable)
+      .set({
+        documentObjectKey: document.objectKey,
+        documentOriginalName: document.originalName,
+        documentPageCount: null,
+        documentSizeBytes: document.sizeBytes,
+        documentFormat: null,
+        documentStatus: DOCUMENT_STATUS.processing,
+        documentError: null,
+        quoteAmount: null,
+        quoteCurrency: null,
+        ...this.clearFailedDelivery(),
+        updatedAt: sql`CURRENT_TIMESTAMP`,
+      })
+      .where(eq(faxSessionTable.id, SESSION_ROW_ID))
+      .run()
   }
 
   /**
