@@ -14,22 +14,19 @@ const callbackSchema = z.object({
   job: z.object({ tag: z.string().min(1) }),
 })
 
+/** Validates the callback and forwards its event to document preparation. */
 export async function POST(request: Request): Promise<Response> {
-  let body: unknown
+  let callback: z.infer<typeof callbackSchema>
 
   try {
-    body = await request.json()
-  } catch {
-    return new Response("Invalid JSON body.", { status: 400 })
-  }
-
-  const callback = callbackSchema.safeParse(body)
-  if (!callback.success) {
+    callback = callbackSchema.parse(await request.json())
+  } catch (error) {
+    console.error("Invalid CloudConvert callback:", error)
     return new Response("Invalid CloudConvert callback.", { status: 400 })
   }
 
   const { env } = getCloudflareContext()
-  const workflowInstanceId = callback.data.job.tag
+  const workflowInstanceId = callback.job.tag
 
   try {
     // Find the specific preparation run that created this job. It is paused
@@ -41,7 +38,7 @@ export async function POST(request: Request): Promise<Response> {
     // export of the PDF back into R2.
     await workflow.sendEvent({
       type: DOCUMENT_CONVERSION_RESULT_EVENT,
-      payload: { event: callback.data.event },
+      payload: { event: callback.event },
     })
 
     // Acknowledge delivery so CloudConvert does not retry this callback.
