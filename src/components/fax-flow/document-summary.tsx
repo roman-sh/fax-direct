@@ -26,7 +26,7 @@ export function DocumentSummary({
           <FileText aria-hidden="true" className="size-5" />
         </span>
         <div className="min-w-0 flex-1 text-start">
-          <p dir="auto" title={document.originalName} data-clarity-mask="true" className="truncate text-right text-sm font-medium">
+          <p dir="ltr" title={document.originalName} data-clarity-mask="true" className="truncate text-right text-sm font-medium">
             {document.originalName}
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
