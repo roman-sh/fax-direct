@@ -94,12 +94,6 @@ function recipientErrorResponse(
         "בשלב זה ניתן לשלוח פקס רק למספר ישראלי.",
         422
       )
-    case "DOCUMENT_REQUIRED":
-      return errorResponse(
-        code,
-        "יש להעלות מסמך תקין לפני שמירת מספר הפקס.",
-        409
-      )
   }
 }
 

@@ -355,18 +355,13 @@ export class FaxSession extends DurableObject<CloudflareEnv> {
     })
   }
 
-  /**
-   * Stores the recipient and re-prices the session. The quote is written in the
-   * same statement because the guard below already requires a document, so both
-   * inputs are present whenever this succeeds. Returns null when no document
-   * exists yet, which is the same rule `finalizeDocument` applies from its side.
-   */
+  /** Saves the recipient and current price, regardless of document preparation status. */
   async setRecipient(
     recipient: FaxSessionRecipient,
     quote: FaxSessionQuote
-  ): Promise<FaxSessionData | null> {
+  ): Promise<FaxSessionData> {
     return this.updateSession(() => {
-      const updated = this.db
+      this.db
         .update(faxSessionTable)
         .set({
           quoteAmount: quote.amount,
@@ -376,19 +371,10 @@ export class FaxSession extends DurableObject<CloudflareEnv> {
           ...this.clearFailedDelivery(),
           updatedAt: sql`CURRENT_TIMESTAMP`,
         })
-        .where(
-          and(
-            eq(faxSessionTable.id, SESSION_ROW_ID),
-            eq(
-              faxSessionTable.documentStatus,
-              DOCUMENT_STATUS.ready
-            )
-          )
-        )
-        .returning({ id: faxSessionTable.id })
-        .get()
+        .where(eq(faxSessionTable.id, SESSION_ROW_ID))
+        .run()
 
-      return updated !== undefined
+      return true
     })
   }
 

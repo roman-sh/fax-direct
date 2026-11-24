@@ -11,7 +11,6 @@ import type {
 } from "@/shared/session/fax-session.types"
 
 export type RecipientServiceErrorCode =
-  | "DOCUMENT_REQUIRED"
   | "EMPTY"
   | "INVALID_NUMBER"
   | "UNSUPPORTED_COUNTRY"
@@ -43,13 +42,7 @@ export async function saveFaxRecipient({
     e164: validation.normalized,
   }
   const quote = calculateFaxQuote(config)
-  const saved = await getCloudflareContext()
+  return getCloudflareContext()
     .env.FAX_SESSIONS.getByName(sessionId)
     .setRecipient(recipient, quote)
-
-  if (!saved) {
-    throw new RecipientServiceError("DOCUMENT_REQUIRED")
-  }
-
-  return saved
 }
