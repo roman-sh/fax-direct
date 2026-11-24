@@ -1,0 +1,20 @@
+{
+  "receipt_number": "0027",
+  "document_type": "receipt",
+  "customer_name": "מנחם אדרי",
+  "document_date": "2026-11-19",
+  "payment_date": "2026-11-19",
+  "amount_minor_units": 2500,
+  "currency": "ILS",
+  "payment_method": "bit",
+  "payme_sale_code": "111852326",
+  "session_id": "76P9-WTHG-VVZZ",
+  "generated_and_signed_at": "2026-11-20T15:06:15+02:00",
+  "document_date_basis": "Payment date, labelled תאריך at the owner’s request; creation and signing times are not backdated.",
+  "pdf_file": "receipt-0027.pdf",
+  "pdf_sha256": "f7e63cd40c40aea1080f0621f3592d5b8fc8dba9302397ab1673869c644d8def",
+  "certificate_sha256": "0b60c256ef7f44e0312003f9d241f81342502b487977e9a0c62b94667fcb8cfe",
+  "signature_type": "self-signed RSA-4096 / SHA-256",
+  "signature_integrity_verified": true,
+  "sent_by_assistant": false
+}

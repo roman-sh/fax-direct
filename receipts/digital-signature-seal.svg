@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">
+  <title>Digitally signed - חתום דיגיטלית</title>
+  <defs>
+    <path id="top-arc" d="M38 120 A82 82 0 0 1 202 120"/>
+  </defs>
+  <circle cx="120" cy="120" r="112" fill="#fbfcf7" stroke="#777d38" stroke-width="3"/>
+  <circle cx="120" cy="120" r="103" fill="none" stroke="#777d38" stroke-width="1"/>
+  <text fill="#656b2e" font-family="Arial, sans-serif" font-size="15" font-weight="bold" letter-spacing="1.2">
+    <textPath href="#top-arc" startOffset="50%" text-anchor="middle">DIGITALLY SIGNED</textPath>
+  </text>
+  <path d="M79 117 L107 145 L166 86" fill="none" stroke="#777d38" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="120" y="180" text-anchor="middle" direction="rtl" fill="#656b2e" font-family="Arial, sans-serif" font-size="19" font-weight="bold">חתום דיגיטלית</text>
+</svg>

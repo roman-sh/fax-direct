@@ -1,0 +1,5 @@
+# Local signing identity, password, and customer PDF outputs.
+/.private/
+/*.pdf
+/signing-certificate.pem
+__pycache__/
