@@ -96,8 +96,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--create-identity", action="store_true")
     parser.add_argument("--final", action="store_true", help="Sign an explicitly approved final receipt instead of a draft.")
-    parser.add_argument("--input", type=Path, default=ROOT / "receipt-0027-draft.html")
-    parser.add_argument("--output", type=Path, default=ROOT / "receipt-0027-signed-draft.pdf")
+    parser.add_argument("--input", type=Path, default=ROOT / "receipt-0027.html")
+    parser.add_argument("--output", type=Path, default=ROOT / "receipt-0027.pdf")
     args = parser.parse_args()
     if args.output.exists():
         raise SystemExit("Output already exists. Choose a new filename; signed PDFs are not overwritten.")

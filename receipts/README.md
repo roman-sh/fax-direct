@@ -15,24 +15,13 @@ Earlier numbered payments remain proposed allocations, not generated receipts.
 The self-signed certificate and bookkeeping limitations below still apply.
 
 `receipt-0027.html` is the rendering source. Send the signed PDF, since printing
-the HTML does not produce its cryptographic signature. Keep the earlier draft
-files for reference; they are superseded by the final signed PDF.
+the HTML does not produce its cryptographic signature.
 
-## Earlier drafts
+## Local signing
 
-Open `receipt-0027-draft.html` directly in a browser. Use its print button to
-print or save an A4 PDF. The draft notice is deliberately included in print.
-No server, installation, or production integration is required.
-
-## Local signing demonstration
-
-`receipt-0027-signed-draft-v3.pdf` is the current signed PDF demonstration.
-It restores the original olive circular seal, with the website text removed.
-The seal is the clickable appearance of the embedded PDF signature.
-The older grey v2 seal used Heroicons (MIT; `seal-license.txt` is retained).
-It does not claim certification or endorsement by a third party.
-The HTML remains an unsigned layout preview; printing it does not reproduce
-the cryptographic signature.
+`digital-signature-seal.svg` is the olive circular seal without website text.
+It is the clickable appearance of the embedded PDF signature and does not
+claim certification or endorsement by a third party.
 
 The signing identity was generated locally for רומן שמיגלסקי / Fax Direct,
 using RSA-4096 and SHA-256, with a three-year certificate. It is self-signed,
@@ -54,25 +43,28 @@ The PDF contains the public certificate only. Generated PDFs are also ignored.
 
 Signing uses the free pyHanko library, not the JSignPdf desktop application;
 both support certificate-based PDF signatures. With Google Chrome, Poppler's
-`pdfsig`, and `uv` installed, sign another draft with:
+`pdfsig`, and `uv` installed, the original receipt generation command is:
 
 ```sh
-uv run receipts/sign-receipt.py --input receipts/receipt-0027-draft.html --output receipts/receipt-0027-signed-draft-v4.pdf
+uv run receipts/sign-receipt.py --final --input receipts/receipt-0027.html --output receipts/receipt-0027.pdf
 ```
+
+Do not regenerate receipt 0027: its signed PDF already exists. The command
+refuses to overwrite it. The default input and output are the same paths.
 
 `--create-identity` is only for the first run. Existing signed outputs and
 signing identities are never overwritten. Preserve the actual signed PDF;
 editing or printing it to a new PDF does not preserve its signature. This
-demonstration does not issue historical receipts or change the draft mapping.
+script does not automatically issue historical receipts or change the mapping.
 
 ## Numbering
 
 - At the owner's request, the 27 completed sales in the supplied export have
   proposed numbers `0001`–`0027`, ordered by payment timestamp, oldest first.
-  Sale `111852326` is payment 27 and its draft uses `0027`.
-- The mapping below allocates draft numbers only. No receipt has been issued
-  by creating this mapping. Confirm the sequence and treatment of historic
-  payments with the bookkeeper before official issuance, including whether
+  Sale `111852326` is payment 27 and its final receipt uses `0027`.
+- Numbers `0001`–`0026` remain proposed allocations; final receipt `0027` is
+  recorded in `receipt-0027-record.json`. Confirm the sequence and treatment
+  of historic payments with the bookkeeper before official issuance, including whether
   receipts already exist elsewhere. Draft payment-order numbering does not
   establish that issuing older numbers later is a compliant issuance sequence.
 - Continue sequentially: `0001`, `0002`, `0003`. Leading zeroes are formatting;
@@ -98,9 +90,10 @@ sales (`Type=מכירה`, `Status=הושלם`) receive proposed numbers. The 27 
 references are unique; their gross amounts total **ILS 516.05**. Credit/net
 amounts are not used as the customer payment amounts.
 
-All entries below are **draft allocations, not issued receipts**. Dates and
-times are shown as exported without assuming a timezone. Buyer names are
-preserved from the export; `לקוח מזדמן` is a generic value, not a verified name.
+Entries `0001`–`0026` are **proposed allocations**; `0027` has a final signed
+receipt. Dates and times are shown as exported without assuming a timezone.
+Buyer names are preserved from the export; `לקוח מזדמן` is a generic value,
+not a verified name.
 
 | Proposed number | Payment date (export) | PayMe sale | Buyer name (export) | Gross amount (ILS) | Method | Source row |
 | --- | --- | --- | --- | ---: | --- | ---: |
@@ -132,22 +125,22 @@ preserved from the export; `לקוח מזדמן` is a generic value, not a verif
 | 0026 | 2026-11-17 07:08:24 | 111717113 | לקוח מזדמן | 5.00 | bit | 6 |
 | 0027 | 2026-11-19 15:36:00 | 111852326 | מנחם אדרי | 25.00 | bit | 2 |
 
-## Before issuing this draft
+## Payment evidence and future issuance
 
 The customer is מנחם אדרי. The application records ₪25 paid for session
 `76P9-WTHG-VVZZ`, PayMe sale code `111852326`. The supplied PayMe export
 independently confirms his Hebrew name, a completed Bit sale for ILS 25.00,
 and a transaction timestamp of 19 November 2026 at 15:36:00 as exported.
 Its completed authorization and two failed Apple Pay attempts are not extra
-payments. The draft preparation date is not a receipt issuance date.
+payments.
 
 Verify the payment evidence and payer details, resolve the missing address
 where required, and confirm the numbering before issuance. Do not backdate the
 issue date. HTML-to-PDF export does not provide the electronic signature or
 recordkeeping needed for issuing an official electronic receipt. Complete
 issuance through an appropriate bookkeeping process, or use a properly
-numbered paper receipt book. This file is a draft layout, not a complete
-receipt-issuing system.
+numbered paper receipt book. These local files are not a complete
+bookkeeping system.
 
 Receipts are generally required for payments, not only when a customer asks.
 Have the bookkeeper reconcile earlier payments and any applicable exceptions.
