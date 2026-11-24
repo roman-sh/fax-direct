@@ -6,11 +6,10 @@ import {
   FAX_SESSION_TTL_SECONDS,
   type FaxBrowserSession,
 } from "@/shared/session/fax-browser-session"
-import { normalizeFaxSessionId } from "@/shared/session/fax-session-id"
 
 /**
  * Reads and verifies the signed browser session cookie attached to a raw Worker
- * request, then returns the normalized Durable Object session name.
+ * request, then returns the stored Durable Object session ID.
  */
 export async function getFaxSessionIdFromRequest(
   request: Request,
@@ -32,7 +31,5 @@ export async function getFaxSessionIdFromRequest(
     ttl: FAX_SESSION_TTL_SECONDS,
   })
 
-  return browserSession.sessionId
-    ? normalizeFaxSessionId(browserSession.sessionId)
-    : null
+  return browserSession.sessionId ?? null
 }

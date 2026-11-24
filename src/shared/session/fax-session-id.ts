@@ -8,6 +8,7 @@ function formatSessionId(id: string): string {
     .join("-")
 }
 
+/** Generates a random 12-character session code, grouped as XXXX-XXXX-XXXX. */
 export function createFaxSessionId(): string {
   const randomBytes = crypto.getRandomValues(
     new Uint8Array(SESSION_ID_LENGTH)
@@ -16,26 +17,6 @@ export function createFaxSessionId(): string {
     randomBytes,
     (value) => CROCKFORD_BASE32_ALPHABET[value & 31]
   ).join("")
-
-  return formatSessionId(id)
-}
-
-export function normalizeFaxSessionId(value: string): string | null {
-  const id = value
-    .trim()
-    .toUpperCase()
-    .replace(/[\s-]/g, "")
-    .replaceAll("O", "0")
-    .replace(/[IL]/g, "1")
-
-  if (
-    id.length !== SESSION_ID_LENGTH ||
-    [...id].some(
-      (character) => !CROCKFORD_BASE32_ALPHABET.includes(character)
-    )
-  ) {
-    return null
-  }
 
   return formatSessionId(id)
 }

@@ -9,10 +9,7 @@ import {
   FAX_SESSION_TTL_SECONDS,
   type FaxBrowserSession,
 } from "@/shared/session/fax-browser-session"
-import {
-  createFaxSessionId,
-  normalizeFaxSessionId,
-} from "@/shared/session/fax-session-id"
+import { createFaxSessionId } from "@/shared/session/fax-session-id"
 
 /**
  * Reads the fax session already carried by this browser without creating one.
@@ -21,11 +18,7 @@ import {
 export async function getExistingFaxBrowserSessionId(): Promise<string | null> {
   const session = await openFaxBrowserSession()
 
-  return session.sessionId
-    ? normalizeFaxSessionId(session.sessionId)
-    : session.sessionCode
-      ? normalizeFaxSessionId(session.sessionCode)
-      : null
+  return session.sessionId ?? null
 }
 
 /**
@@ -46,21 +39,6 @@ export async function getOrCreateFaxBrowserSession(): Promise<{
     }
   }
 
-  const legacySessionId = session.sessionCode
-    ? normalizeFaxSessionId(session.sessionCode)
-    : null
-
-  if (legacySessionId) {
-    session.sessionId = legacySessionId
-    delete session.sessionCode
-    await session.save()
-
-    return {
-      created: false,
-      sessionId: legacySessionId,
-    }
-  }
-
   session.sessionId = createFaxSessionId()
   await session.save()
 
@@ -71,24 +49,28 @@ export async function getOrCreateFaxBrowserSession(): Promise<{
 }
 
 /**
- * Points the cookie at a brand new session, whatever it held before.
+ * Sets the encrypted browser cookie to the supplied session ID.
+ * Omit the ID to generate a new one. The handoff supplies the ID under which
+ * it has already saved the file and recipient.
  *
- * The previous session is not deleted, only forgotten: its Durable Object
- * keeps whatever it had and simply stops being addressable from this browser.
- * That is what makes this safe to call while a fax exists — nothing in flight
- * is interrupted — and also why callers must decide for themselves whether
- * abandoning the old session is acceptable, since this function cannot.
+ * Replacing this cookie switches which session the browser restores. The
+ * previous session's records, payments, and running Workflows remain unchanged.
  */
-export async function mintFaxBrowserSession(): Promise<string> {
+export async function mintFaxBrowserSession(
+  sessionId = createFaxSessionId()
+): Promise<string> {
+  // This iron-session object holds the browser cookie's payload: { sessionId }.
   const session = await openFaxBrowserSession()
 
-  session.sessionId = createFaxSessionId()
-  delete session.sessionCode
+  // Set the new session ID in the cookie payload.
+  session.sessionId = sessionId
+  // Encrypt the updated payload and add Set-Cookie to the HTTP response.
   await session.save()
 
   return session.sessionId
 }
 
+/** Reads the browser cookie and returns its payload as an iron-session object. */
 async function openFaxBrowserSession() {
   const password = getCloudflareContext().env.SESSION_COOKIE_PASSWORD
 
