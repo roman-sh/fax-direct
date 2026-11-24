@@ -7,8 +7,6 @@ import { z } from "zod"
 
 import { DOCUMENT_CONVERSION_RESULT_EVENT } from "@/server/document/document-conversion.constants"
 
-export const runtime = "nodejs"
-
 // The full CloudConvert payload contains job and task details. Only the event
 // and our tag are needed to resume document preparation.
 const callbackSchema = z.object({

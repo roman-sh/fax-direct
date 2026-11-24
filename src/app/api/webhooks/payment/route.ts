@@ -2,8 +2,6 @@
 import { payMeWebhookSchema } from "@/server/payment/payme-webhook.schema"
 import { signalPaymentCompleted } from "@/server/payment/payment.service"
 
-export const runtime = "nodejs"
-
 export async function POST(request: Request): Promise<Response> {
   let formData: FormData
 

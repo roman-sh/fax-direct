@@ -15,8 +15,6 @@ import { getCloudflareContext } from "@opennextjs/cloudflare"
 import { getOrCreateSessionId } from "@/server/session/fax-browser-session.service"
 import type { FaxSessionData } from "@/shared/session/fax-session.types"
 
-export const runtime = "nodejs"
-
 type SessionRequestBody = {
   gclid?: string | null
 }

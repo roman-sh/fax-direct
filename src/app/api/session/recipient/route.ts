@@ -5,6 +5,8 @@
  * updated session is returned immediately and also broadcast to any connected
  * browser, so the payment card renders only server-validated data.
  */
+import { z } from "zod"
+
 import { MarketConfigError } from "@/server/config/market-config.service"
 import {
   RecipientServiceError,
@@ -13,30 +15,18 @@ import {
 } from "@/server/recipient/recipient.service"
 import { getOrCreateSessionId } from "@/server/session/fax-browser-session.service"
 
-export const runtime = "nodejs"
+const recipientRequestSchema = z.object({ recipient: z.string() })
 
+/** Parses the recipient field, then validates and saves the fax number. */
 export async function POST(request: Request): Promise<Response> {
-  let body: unknown
+  let body: z.infer<typeof recipientRequestSchema>
 
   try {
-    body = await request.json()
+    body = recipientRequestSchema.parse(await request.json())
   } catch {
     return errorResponse(
       "INVALID_REQUEST",
       "לא הצלחנו לקרוא את מספר הפקס.",
-      400
-    )
-  }
-
-  if (
-    !body ||
-    typeof body !== "object" ||
-    !("recipient" in body) ||
-    typeof body.recipient !== "string"
-  ) {
-    return errorResponse(
-      "INVALID_REQUEST",
-      "יש להזין מספר פקס.",
       400
     )
   }

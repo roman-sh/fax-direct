@@ -24,8 +24,6 @@ import {
   type FaxSessionData,
 } from "@/shared/session/fax-session.types"
 
-export const runtime = "nodejs"
-
 export async function POST(): Promise<Response> {
   try {
     const sessionId = await getSessionId()

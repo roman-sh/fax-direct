@@ -4,8 +4,6 @@ import { createR2DocumentUrls } from "@/server/document/r2-document-urls"
 import { getSessionId } from "@/server/session/fax-browser-session.service"
 import { DOCUMENT_STATUS } from "@/shared/session/fax-session-status"
 
-export const runtime = "nodejs"
-
 /** Streams the session's prepared PDF from the Worker to the inline preview. */
 export async function GET(): Promise<Response> {
   return openPreview("pdf")

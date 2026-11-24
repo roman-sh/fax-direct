@@ -11,8 +11,6 @@ import { getMarketConfig } from "@/server/config/market-config.service"
 import { getOrCreateSessionId } from "@/server/session/fax-browser-session.service"
 import { paymentMethodSchema } from "@/shared/payment/payment-method"
 
-export const runtime = "nodejs"
-
 const paymentRequestSchema = z.object({ method: paymentMethodSchema })
 
 export async function POST(request: Request): Promise<Response> {
