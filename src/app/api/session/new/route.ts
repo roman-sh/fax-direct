@@ -14,9 +14,10 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare"
 
 import {
-  getOrCreateFaxBrowserSession,
-  mintFaxBrowserSession,
+  getSessionId,
+  setSessionId,
 } from "@/server/session/fax-browser-session.service"
+import { createFaxSessionId } from "@/shared/session/fax-session-id"
 import { FAX_STATUS } from "@/shared/session/fax-session-status"
 import {
   EMPTY_FAX_SESSION_DATA,
@@ -27,28 +28,25 @@ export const runtime = "nodejs"
 
 export async function POST(): Promise<Response> {
   try {
-    const browserSession = await getOrCreateFaxBrowserSession()
+    const sessionId = await getSessionId()
 
-    // A cookie minted by this very request is already the fresh session being
-    // asked for. Reading its state would activate a Durable Object to learn
-    // that it is empty, and replacing it would mint a second id for nothing.
-    if (browserSession.created) {
-      return newSessionResponse()
+    // Check the current session before replacing its cookie.
+    if (sessionId) {
+      const current = await getCloudflareContext()
+        .env.FAX_SESSIONS.getByName(sessionId)
+        .getSession()
+
+      if (!canAbandon(current)) {
+        return errorResponse(
+          "FAX_IN_PROGRESS",
+          "השליחה הנוכחית עדיין פעילה. המתינו לסיומה לפני שליחת פקס חדש.",
+          409
+        )
+      }
     }
 
-    const current = await getCloudflareContext()
-      .env.FAX_SESSIONS.getByName(browserSession.sessionId)
-      .getSession()
-
-    if (!canAbandon(current)) {
-      return errorResponse(
-        "FAX_IN_PROGRESS",
-        "השליחה הנוכחית עדיין פעילה. המתינו לסיומה לפני שליחת פקס חדש.",
-        409
-      )
-    }
-
-    await mintFaxBrowserSession()
+    // Generate a fresh ID, then replace the browser cookie with that ID.
+    await setSessionId(createFaxSessionId())
 
     return newSessionResponse()
   } catch (error) {

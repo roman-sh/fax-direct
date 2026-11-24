@@ -11,7 +11,7 @@ import {
   DocumentUploadServiceError,
   uploadFaxDocument,
 } from "@/server/document/document-upload.service"
-import { getOrCreateFaxBrowserSession } from "@/server/session/fax-browser-session.service"
+import { getOrCreateSessionId } from "@/server/session/fax-browser-session.service"
 
 const uploadRequestSchema = z.object({ file: z.file() })
 
@@ -36,7 +36,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const { sessionId } = await getOrCreateFaxBrowserSession()
+    const sessionId = await getOrCreateSessionId()
     const session = await uploadFaxDocument({ file: body.file, sessionId })
 
     // Preparation publishes the final ready or failed state asynchronously.

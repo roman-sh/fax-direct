@@ -1,7 +1,7 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare"
 
 import { createR2DocumentUrls } from "@/server/document/r2-document-urls"
-import { getExistingFaxBrowserSessionId } from "@/server/session/fax-browser-session.service"
+import { getSessionId } from "@/server/session/fax-browser-session.service"
 import { DOCUMENT_STATUS } from "@/shared/session/fax-session-status"
 
 export const runtime = "nodejs"
@@ -26,7 +26,7 @@ export async function POST(): Promise<Response> {
 
 async function openPreview(kind: "pdf" | "signed-url"): Promise<Response> {
   try {
-    const sessionId = await getExistingFaxBrowserSessionId()
+    const sessionId = await getSessionId()
 
     if (!sessionId) {
       return errorResponse(

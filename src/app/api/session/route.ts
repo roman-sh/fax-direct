@@ -6,18 +6,14 @@
  * can route every request from this browser to the same FaxSession instance
  * without a database lookup.
  *
- * A new, expired, or tampered cookie receives a fresh code and an empty response
- * without activating a Durable Object unless ad attribution must be saved.
- * Existing cookies call getSession() to restore state. This is a POST because
- * it may set the cookie, and every response is marked no-store.
+ * Every request reads the session's Durable Object. A new object returns empty
+ * session data; an existing object returns its saved data. This is a POST
+ * because it may set the cookie, and every response is marked no-store.
  */
 import { getCloudflareContext } from "@opennextjs/cloudflare"
 
-import { getOrCreateFaxBrowserSession } from "@/server/session/fax-browser-session.service"
-import {
-  EMPTY_FAX_SESSION_DATA,
-  type FaxSessionData,
-} from "@/shared/session/fax-session.types"
+import { getOrCreateSessionId } from "@/server/session/fax-browser-session.service"
+import type { FaxSessionData } from "@/shared/session/fax-session.types"
 
 export const runtime = "nodejs"
 
@@ -30,17 +26,13 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const body = await request.json<SessionRequestBody>()
     const gclid = body.gclid
-    const browserSession = await getOrCreateFaxBrowserSession()
+    const sessionId = await getOrCreateSessionId()
 
     const { env } = getCloudflareContext()
-    const sessionObject = env.FAX_SESSIONS.getByName(browserSession.sessionId)
+    const sessionObject = env.FAX_SESSIONS.getByName(sessionId)
 
     if (gclid) {
       await sessionObject.setGclid(gclid)
-    }
-
-    if (browserSession.created) {
-      return sessionResponse(EMPTY_FAX_SESSION_DATA)
     }
 
     const session = await sessionObject.getSession()

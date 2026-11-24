@@ -11,7 +11,7 @@ import {
   type RecipientServiceErrorCode,
   saveFaxRecipient,
 } from "@/server/recipient/recipient.service"
-import { getOrCreateFaxBrowserSession } from "@/server/session/fax-browser-session.service"
+import { getOrCreateSessionId } from "@/server/session/fax-browser-session.service"
 
 export const runtime = "nodejs"
 
@@ -42,7 +42,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const { sessionId } = await getOrCreateFaxBrowserSession()
+    const sessionId = await getOrCreateSessionId()
 
     const session = await saveFaxRecipient({
       input: body.recipient,

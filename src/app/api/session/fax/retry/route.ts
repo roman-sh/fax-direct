@@ -9,11 +9,11 @@ import {
   FaxPaymentRequiredError,
   retryFaxDelivery,
 } from "@/server/fax/fax-delivery.service"
-import { getOrCreateFaxBrowserSession } from "@/server/session/fax-browser-session.service"
+import { getOrCreateSessionId } from "@/server/session/fax-browser-session.service"
 
 export async function POST(): Promise<Response> {
   try {
-    const { sessionId } = await getOrCreateFaxBrowserSession()
+    const sessionId = await getOrCreateSessionId()
     await retryFaxDelivery(sessionId)
 
     // Acknowledge only. Returning the old failed session could overwrite a newer

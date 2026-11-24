@@ -3,7 +3,7 @@ import { z } from "zod"
 
 import type { DeliveryConfirmationWorkflowResult } from "@/server/fax/delivery-confirmation.workflow"
 import { FaxTransmissionRepository } from "@/server/fax/fax-transmission.repository"
-import { getExistingFaxBrowserSessionId } from "@/server/session/fax-browser-session.service"
+import { getSessionId } from "@/server/session/fax-browser-session.service"
 
 const confirmationRequestSchema = z.object({
   email: z.string().trim().email(),
@@ -23,7 +23,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     // The signed cookie identifies the session whose delivered fax can be
     // emailed. A missing session requires the customer to refresh the page.
-    const sessionId = await getExistingFaxBrowserSessionId()
+    const sessionId = await getSessionId()
     if (!sessionId) {
       return errorResponse("לא מצאנו את פרטי השליחה. רעננו את העמוד ונסו שוב.", 401)
     }

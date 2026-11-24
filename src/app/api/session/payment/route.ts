@@ -8,7 +8,7 @@ import { getCloudflareContext } from "@opennextjs/cloudflare"
 import { z } from "zod"
 
 import { getMarketConfig } from "@/server/config/market-config.service"
-import { getOrCreateFaxBrowserSession } from "@/server/session/fax-browser-session.service"
+import { getOrCreateSessionId } from "@/server/session/fax-browser-session.service"
 import { paymentMethodSchema } from "@/shared/payment/payment-method"
 
 export const runtime = "nodejs"
@@ -32,7 +32,7 @@ export async function POST(request: Request): Promise<Response> {
       return errorResponse("PAYMENT_METHOD_UNAVAILABLE", 400)
     }
 
-    const { sessionId } = await getOrCreateFaxBrowserSession()
+    const sessionId = await getOrCreateSessionId()
     const { env } = getCloudflareContext()
     const { payment } = await env.FAX_SESSIONS.getByName(sessionId).getSession()
 
