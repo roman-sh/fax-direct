@@ -57,11 +57,12 @@ export default function RootLayout({
         <link rel="icon" href="/symbol.svg" type="image/svg+xml" sizes="any" />
         {process.env.NODE_ENV === "production" ? (
           <>
-            {/* The dev Worker also uses a production build. Check the hostname
-                before loading either tracker so test traffic stays excluded. */}
+            {/* Track public production pages only. Owner dashboard visits stay
+                out of advertising and session recordings. */}
             <Script id="google-ads" strategy="afterInteractive">
               {`(function(){
                 if (window.location.hostname !== "fax.direct") return;
+                if (window.location.pathname.split("/")[1] === "dashboard") return;
                 if (document.getElementById("google-ads-library")) return;
                 window.dataLayer = window.dataLayer || [];
                 window.gtag = window.gtag || function(){window.dataLayer.push(arguments);};
@@ -77,6 +78,7 @@ export default function RootLayout({
             <Script id="microsoft-clarity" strategy="afterInteractive">
               {`(function(c,l,a,r,i,t,y){
                 if (c.location.hostname !== "fax.direct") return;
+                if (c.location.pathname.split("/")[1] === "dashboard") return;
                 c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
                 t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
                 y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);

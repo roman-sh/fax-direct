@@ -178,6 +178,26 @@ The storage responsibilities are deliberately separate:
 Server-only code lives under `src/server`. Code under `src/shared` must remain
 safe to bundle into the browser.
 
+## Owner dashboard
+
+`/dashboard` reads the latest 100 sessions with a transmission or checkout in
+D1. It loads all attempts and sales for those sessions, then reads current
+recipient/document metadata from their Durable Objects. Confirmed payment
+amounts are counted once per sale, independently of delivery retries.
+
+The page is rendered for each request and is not cached. Cloudflare Access
+protects `/dashboard` and its subpaths on the production, dev, and Worker
+hostnames. PDF bytes are streamed through `/dashboard/documents/[sessionId]`;
+no public R2 URL is issued. The existing PDF library loads when a document is
+opened. Refresh reloads records from the server.
+
+Upload-only sessions have no global D1 index and are not listed. Recipient and
+document details reflect the current session, rather than a historical copy
+per attempt. The activity panel uses recorded D1 timestamps; it does not
+reconstruct the full browser progress log. The originating website is not
+persisted. Missing metadata/files are shown as unavailable, without removing
+the recorded transmission and payment history.
+
 ## Development
 
 | Command | Purpose |

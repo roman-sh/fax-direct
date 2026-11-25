@@ -99,7 +99,9 @@ export function isUndocumentedFailureStatus(status: number): boolean {
 // -----------------------------------------------------------------------------
 
 /** Applies the business precedence documented in API.md. */
-function mapProgressFactsToSessionFax(facts: FaxProgressFacts): FaxSessionFax {
+export function mapProgressFactsToSessionFax(
+  facts: FaxProgressFacts
+): FaxSessionFax {
   const { providerStatus, pagesSent, pagesSubmitted } = facts
 
   if (providerStatus === null) {
