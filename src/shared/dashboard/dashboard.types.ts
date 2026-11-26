@@ -51,5 +51,5 @@ export type DashboardData = {
   faxes: DashboardFax[]
   loadedAt: string
   sessionLimit: number
-  environment: "Production" | "Development"
+  environment: "Production" | "Development" | "Sample data"
 }
