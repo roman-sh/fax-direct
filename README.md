@@ -93,6 +93,10 @@ Payment confirmation trusts the successful webhook without signature
 authentication or a PayMe API readback. Browser returns and session reloads
 only restore the UI; they do not confirm payment or wake the Workflow.
 
+The D1 payment row stores a unique `receipt_number` when payment is confirmed.
+The same atomic update marks the sale paid and assigns the next number;
+repeated confirmations keep the existing number.
+
 ### Google Ads attribution and payment reporting
 
 The browser reads `gclid` from the landing URL and sends it as optional

@@ -20,6 +20,8 @@ export const paymentTable = sqliteTable(
     payMeSaleId: text("payme_sale_id").primaryKey(),
     /** Numeric sale code assigned by PayMe. */
     payMeSaleCode: integer("payme_sale_code").notNull(),
+    /** Assigned once on payment confirmation; retained on repeated callbacks. */
+    receiptNumber: integer("receipt_number").unique(),
     /** Hosted PayMe page displayed to the customer. */
     checkoutUrl: text("checkout_url").notNull(),
     /** Charged amount in the currency's smallest unit. */
