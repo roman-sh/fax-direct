@@ -194,7 +194,6 @@ function PreviewBody({
       src={state.documentUrl}
       type="application/pdf"
       title="תצוגה מקדימה של המסמך"
-      data-clarity-mask="true"
       className="block h-full w-full bg-white"
     />
   )

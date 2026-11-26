@@ -106,7 +106,6 @@ export default function InlinePdfPreviewRenderer({
   return (
     <ol
       aria-label="עמודי המסמך"
-      data-clarity-mask="true"
       dir="rtl"
       className={cn("grid items-start gap-3", singlePage ? "mx-auto max-w-[28rem]" : "sm:grid-cols-2")}
     >

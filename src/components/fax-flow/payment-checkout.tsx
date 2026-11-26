@@ -80,7 +80,6 @@ export function PaymentCheckout({
             srcDoc={previewCheckoutHtml}
             title="תשלום מאובטח באמצעות PayMe"
             allow="payment"
-            data-clarity-mask="true"
             className="block h-full w-full border-0 bg-white"
           />
         ) : error && (requestState.status === "error" || !isStarting) ? (

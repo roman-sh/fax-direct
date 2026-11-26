@@ -116,7 +116,6 @@ export function DeliveryConfirmationPopover({
                       spellCheck={false}
                       dir="ltr"
                       placeholder="name@example.com"
-                      data-clarity-mask="true"
                       disabled={isSending || disabled}
                       value={email}
                       onChange={(event) => {

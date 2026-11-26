@@ -24,7 +24,7 @@ export function RecipientSummary({
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-xs text-muted-foreground">מספר הפקס של הנמען</p>
-          <bdi dir="ltr" data-clarity-mask="true" className="font-mono text-sm font-medium">{formatted}</bdi>
+          <bdi dir="ltr" className="font-mono text-sm font-medium">{formatted}</bdi>
         </div>
       </div>
       {onEdit ? <SummaryAction disabled={disabled} onClick={onEdit} label="שינוי מספר הפקס" text="עריכה" className="ms-auto">

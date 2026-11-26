@@ -56,7 +56,6 @@ export function SendLayoutRecipient({
           type="tel"
           dir="ltr"
           autoComplete="tel"
-          data-clarity-mask="true"
           placeholder="03-1234567"
           value={recipient}
           onChange={(event) => onRecipientChange(event.currentTarget.value)}
@@ -76,7 +75,7 @@ export function SendLayoutRecipient({
           {numberValidation.ok && <span className="sr-only">. המספר תקין.</span>}
         </p>
         {formattedNumber && (
-          <bdi dir="ltr" data-clarity-mask="true" className="shrink-0 font-mono">
+          <bdi dir="ltr" className="shrink-0 font-mono">
             {formattedNumber}
           </bdi>
         )}
@@ -283,7 +282,6 @@ function DocumentFileName({ name }: { name: string }) {
     <bdi
       dir="ltr"
       title={name}
-      data-clarity-mask="true"
       className="inline-block min-w-0 max-w-full truncate align-top"
     >
       {name}

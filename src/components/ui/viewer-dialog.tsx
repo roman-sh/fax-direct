@@ -55,7 +55,6 @@ export function ViewerDialogHeader({
         </Dialog.Title>
         <Dialog.Description
           className={`mt-1 text-sm text-muted-foreground ${wrapDescription ? "leading-6 whitespace-normal" : "truncate"}`}
-          data-clarity-mask="true"
         >
           {description}
         </Dialog.Description>
@@ -69,7 +68,6 @@ export function ViewerDialogHeader({
             onClick={onOpenInNewTab}
             aria-label="פתיחה בלשונית חדשה"
             title="פתיחה בלשונית חדשה"
-            data-clarity-mask="true"
             className="inline-flex size-11 shrink-0 items-center justify-center gap-2 rounded-lg text-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40 @[32rem]/viewer-header:w-auto @[32rem]/viewer-header:px-3"
           >
             <ExternalLink className="size-5" aria-hidden="true" />

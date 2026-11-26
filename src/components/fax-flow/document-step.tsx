@@ -215,7 +215,7 @@ export function DocumentStep({
                   <div className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card p-3">
                     <FileText aria-hidden="true" className="size-6 shrink-0 text-brand" />
                     <div className="min-w-0 flex-1">
-                      <p dir="auto" title={displayedName} data-clarity-mask="true" className="truncate text-right text-sm font-medium">{displayedName}</p>
+                      <p dir="auto" title={displayedName} className="truncate text-right text-sm font-medium">{displayedName}</p>
                       <p className="mt-1 text-xs text-muted-foreground"><bdi dir="ltr">{formatFileSize(file?.size ?? document?.sizeBytes ?? 0)}</bdi></p>
                     </div>
                     {hasError ? <CircleAlert aria-hidden="true" className="size-4 shrink-0 text-destructive" /> : null}

@@ -14,7 +14,7 @@ type DocumentDetailsProps = {
  * @param props - Filename, fax number and optional page-row content. The caller
  * supplies either the page count and preview link or live transmission progress;
  * omitting `pageDetails` hides that row, including its icon.
- * @returns Aligned icon rows with direction-safe text and a masked filename.
+ * @returns Aligned icon rows with direction-safe text and the filename.
  */
 export function DocumentDetails({
   fileSummary,
@@ -30,7 +30,7 @@ export function DocumentDetails({
         />
         <span className="min-w-0 font-semibold leading-6 [overflow-wrap:anywhere]">
           <span className="sr-only">מסמך: </span>
-          <bdi dir="auto" data-clarity-mask="true">{fileSummary}</bdi>
+          <bdi dir="auto">{fileSummary}</bdi>
         </span>
       </li>
       <li className="grid grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-3">
