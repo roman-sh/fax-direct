@@ -44,6 +44,28 @@
   animation: fax-upload-border-turn 5s linear infinite;
 }
 
+.fax-session-placeholder {
+  --fax-session-shimmer-opacity: 55%;
+  background-image: linear-gradient(
+    105deg,
+    transparent 42%,
+    rgb(255 255 255 / var(--fax-session-shimmer-opacity)) 50%,
+    transparent 58%
+  );
+  background-size: 240% 100%;
+  animation: fax-session-shimmer 1.35s linear infinite;
+}
+
+.dark .fax-session-placeholder {
+  --fax-session-shimmer-opacity: 12%;
+}
+
+/* The gradient is wider than its placeholder, so this moves the highlight left. */
+@keyframes fax-session-shimmer {
+  from { background-position: 0% 0; }
+  to { background-position: 100% 0; }
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

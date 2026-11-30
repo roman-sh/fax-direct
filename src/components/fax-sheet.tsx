@@ -30,7 +30,6 @@ import { resetZeroPageDelay } from "@/components/fax-flow/zero-page-delay-storag
 import { HowItWorks } from "@/components/how-it-works"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { Spinner } from "@/components/ui/spinner"
 import { getDocumentExtension } from "@/shared/document/document-formats"
 import { validateIsraeliFaxNumber } from "@/shared/phone/validate-israeli-fax-number"
 import {
@@ -72,14 +71,7 @@ export function FaxSheet(props: FaxSheetProps) {
 
   if (faxSession.state.status === "loading") {
     if (props.splitLayout) {
-      return (
-        <div role="status" className={sendLayoutCardClass}>
-          <span className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Spinner className="size-4" />
-            משחזרים את פרטי השליחה…
-          </span>
-        </div>
-      )
+      return <FaxSessionSkeleton />
     }
     return (
       <EntryMotion>
@@ -133,6 +125,36 @@ export function FaxSheet(props: FaxSheetProps) {
       isStartingNewFax={isStartingNewFax}
       onStartNewFax={() => void handleStartNewFax()}
     />
+  )
+}
+
+/** Reserves the split form's space while the initial session request runs. */
+function FaxSessionSkeleton() {
+  const placeholder = "fax-session-placeholder rounded-md bg-foreground/10"
+
+  return (
+    <div role="status">
+      <span className="sr-only">משחזרים את פרטי השליחה…</span>
+      <div aria-hidden="true" className="space-y-5">
+        {/* Stagger each sweep by 120 ms so the shimmer travels down the form. */}
+        <div className={sendLayoutCardClass}>
+          <div className={`${placeholder} h-6 w-36`} />
+          <div className={`${placeholder} h-12`} style={{ animationDelay: "120ms" }} />
+          <div className={`${placeholder} h-5 w-20`} style={{ animationDelay: "240ms" }} />
+        </div>
+        <div className={sendLayoutCardClass}>
+          <div className="flex items-center justify-between gap-3">
+            <div className={`${placeholder} h-6 w-28`} style={{ animationDelay: "360ms" }} />
+            <div className={`${placeholder} h-4 w-24`} style={{ animationDelay: "480ms" }} />
+          </div>
+          <div className={`${placeholder} h-40`} style={{ animationDelay: "600ms" }} />
+          <div className={`${placeholder} mx-auto h-5 w-2/3 max-w-64`} style={{ animationDelay: "720ms" }} />
+        </div>
+        <div className={sendLayoutCardClass}>
+          <div className={`${placeholder} h-12`} style={{ animationDelay: "840ms" }} />
+        </div>
+      </div>
+    </div>
   )
 }
 
