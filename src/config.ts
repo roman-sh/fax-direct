@@ -8,3 +8,14 @@
  */
 
 export const INTERFAX_BASE_URL = "https://interfax.fax.direct"
+/** Provider origin used in references to documents already uploaded to InterFAX. */
+export const INTERFAX_DOCUMENT_ORIGIN = "https://rest.interfax.net"
+
+/** Maximum PDF size accepted in a single fax submission request. */
+export const INTERFAX_DIRECT_LIMIT_BYTES = 8 * 1024 * 1024
+/** Maximum prepared PDF size supported by InterFAX's Documents API. */
+export const INTERFAX_DOCUMENT_LIMIT_BYTES = 20 * 1024 * 1024
+
+export const INTERFAX_CHUNK_BYTES = 1024 * 1024
+export const INTERFAX_FINE_RESOLUTION = "Fine"
+export const INTERFAX_SINGLE_ATTEMPT = "1"

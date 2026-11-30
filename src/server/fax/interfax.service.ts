@@ -1,8 +1,15 @@
 /**
- * Implements Fax Direct's small InterFAX REST boundary. The service submits
- * one document directly or reads provider transaction details. Orchestration and
- * persistence remain elsewhere.
+ * Implements Fax Direct's InterFAX REST boundary for submission and status.
+ * Orchestration and persistence remain elsewhere.
  */
+import {
+  INTERFAX_BASE_URL,
+  INTERFAX_CHUNK_BYTES,
+  INTERFAX_DIRECT_LIMIT_BYTES,
+  INTERFAX_DOCUMENT_ORIGIN,
+  INTERFAX_FINE_RESOLUTION,
+  INTERFAX_SINGLE_ATTEMPT,
+} from "@/config"
 import {
   interfaxFaxBatchSchema,
   interfaxFaxSchema,
@@ -13,20 +20,16 @@ import {
   InterfaxServiceError,
   readJson,
 } from "@/server/fax/interfax.error"
-import { INTERFAX_BASE_URL } from "@/config"
-
-const INTERFAX_SINGLE_ATTEMPT = "1"
-const INTERFAX_FINE_RESOLUTION = "Fine"
 
 type InterfaxEnvironment = Pick<
   CloudflareEnv,
   "INTERFAX_USERNAME" | "INTERFAX_PASSWORD"
 >
 
-/** A validated PDF whose bytes can be loaded before submission. */
+/** Reads the entire prepared PDF or an exact byte range. */
 export type InterfaxDocumentSource = {
   sizeBytes: number
-  read(): Promise<ArrayBuffer>
+  read(range?: { offset: number; length: number }): Promise<ArrayBuffer>
 }
 
 export type SendFaxInput = {
@@ -70,16 +73,16 @@ export class InterfaxService {
   }
 
   /**
-   * Submits one document and returns the provider transaction ID from the Location
-   * header. This POST is deliberately attempted once: retrying an ambiguous
-   * network failure could submit the same paid fax twice.
+   * Sends PDFs up to 8 MiB as the fax request body. For larger PDFs, upload
+   * the bytes to the Documents API first, then send a reference to that upload.
+   * Both paths submit the fax once. A lost response could mean InterFAX already
+   * accepted the fax, so retrying that POST could send it twice.
    */
   async sendFax({
     document,
     faxNumber,
     reference,
   }: SendFaxInput): Promise<SendFaxResult> {
-    const bytes = await readDocument(document)
     const url = new URL("/outbound/faxes", INTERFAX_BASE_URL)
     url.searchParams.set("faxNumber", faxNumber)
     url.searchParams.set("reference", reference)
@@ -87,14 +90,28 @@ export class InterfaxService {
     url.searchParams.set("retriesToPerform", INTERFAX_SINGLE_ATTEMPT)
     url.searchParams.set("pageHeader", "N")
 
+    let contentType = "application/pdf"
+    let body: ArrayBuffer | string
+
+    if (document.sizeBytes <= INTERFAX_DIRECT_LIMIT_BYTES) {
+      body = await readDocument(document)
+    } else {
+      const location = await this.uploadDocument(document)
+      // InterFAX expects one MIME part with a Content-Location header and no
+      // PDF bytes. The boundary marks the part, and the blank line ends its headers.
+      const boundary = `fax-direct-${crypto.randomUUID()}`
+      contentType = `multipart/mixed; boundary=${boundary}`
+      body = `--${boundary}\r\nContent-Location: ${location}\r\n\r\n--${boundary}--`
+    }
+
     const response = await fetch(url, {
       method: "POST",
       headers: {
         Accept: "application/json",
         Authorization: this.authorization,
-        "Content-Type": "application/pdf",
+        "Content-Type": contentType,
       },
-      body: bytes,
+      body,
     })
 
     if (response.status !== 201) {
@@ -116,6 +133,63 @@ export class InterfaxService {
     return {
       transactionId: readTransactionId(location),
     }
+  }
+
+  /**
+   * Reserves an upload using the PDF's name and total size. InterFAX returns the
+   * document URL in Location. Once all ranges are uploaded, that URL is ready
+   * to use as Content-Location in the separate fax request.
+   */
+  private async uploadDocument(document: InterfaxDocumentSource): Promise<string> {
+    const url = new URL("/outbound/documents", INTERFAX_BASE_URL)
+    url.searchParams.set("size", String(document.sizeBytes))
+    // Converted uploads can still have an image or Office filename in R2.
+    url.searchParams.set("name", "document.pdf")
+    const headers = { Accept: "application/json", Authorization: this.authorization }
+    const response = await fetch(url, { method: "POST", headers })
+
+    if (response.status !== 201) {
+      throw await createRejectedRequestError("Document upload initialization failed", response)
+    }
+
+    await response.body?.cancel()
+    const location = readDocumentLocation(response.headers.get("Location"))
+    // Send the chunk requests through our tunnel. The fax request will use the
+    // provider's own URL so InterFAX can resolve its uploaded document.
+    const uploadUrl = new URL(location.pathname, INTERFAX_BASE_URL)
+
+    try {
+      // Read and send one range at a time. Only the final chunk can be shorter.
+      for (let offset = 0; offset < document.sizeBytes; offset += INTERFAX_CHUNK_BYTES) {
+        const length = Math.min(INTERFAX_CHUNK_BYTES, document.sizeBytes - offset)
+        const chunk = await readDocument(document, { offset, length })
+        const end = offset + length - 1 // InterFAX includes the last byte in Range.
+        const result = await fetch(uploadUrl, {
+          method: "POST",
+          headers: { ...headers, Range: `bytes=${offset}-${end}` },
+          body: chunk,
+        })
+
+        if (!result.ok) {
+          throw await createRejectedRequestError(`Document chunk ${offset}-${end} failed`, result)
+        }
+
+        await result.body?.cancel()
+      }
+    } catch (error) {
+      // The fax hasn't been submitted yet, so we can delete the partial upload.
+      // If cleanup also fails, report it separately and surface the chunk error.
+      try {
+        const result = await fetch(uploadUrl, { method: "DELETE", headers })
+        await result.body?.cancel()
+        if (!result.ok) console.warn("interfax_document_cleanup_failed", { status: result.status })
+      } catch (cleanupError) {
+        console.warn("interfax_document_cleanup_failed", cleanupError)
+      }
+      throw error
+    }
+
+    return location.href
   }
 
   /** Reads one transaction's delivery details without sending or resending a fax. */
@@ -215,27 +289,37 @@ export class InterfaxService {
 // HELPERS
 // -----------------------------------------------------------------------------
 
-/** Loads the complete document and verifies the storage adapter's size contract. */
+/** Verifies the storage adapter returned the exact requested bytes. */
 async function readDocument(
-  document: InterfaxDocumentSource
+  document: InterfaxDocumentSource,
+  range?: Parameters<InterfaxDocumentSource["read"]>[0]
 ): Promise<ArrayBuffer> {
-  if (!Number.isSafeInteger(document.sizeBytes) || document.sizeBytes <= 0) {
+  const bytes = await document.read(range)
+  const expected = range?.length ?? document.sizeBytes
+
+  if (bytes.byteLength !== expected) {
     throw new InterfaxServiceError(
       "INVALID_DOCUMENT_SOURCE",
-      "The document size is invalid."
-    )
-  }
-
-  const bytes = await document.read()
-
-  if (bytes.byteLength !== document.sizeBytes) {
-    throw new InterfaxServiceError(
-      "INVALID_DOCUMENT_SOURCE",
-      `Expected ${document.sizeBytes} document bytes, received ${bytes.byteLength}.`
+      `Expected ${expected} document bytes, received ${bytes.byteLength}.`
     )
   }
 
   return bytes
+}
+
+/** Normalizes relative or absolute document URLs to the provider's origin. */
+function readDocumentLocation(location: string | null): URL {
+  const url = location ? URL.parse(location, INTERFAX_DOCUMENT_ORIGIN) : null
+
+  if (!url || !/^\/outbound\/documents\/[^/]+$/.test(url.pathname)) {
+    throw new InterfaxServiceError(
+      "INVALID_PROVIDER_RESPONSE",
+      "InterFAX returned a Location without an outbound document ID."
+    )
+  }
+
+  // Keep the document ID as returned. It can contain letters and punctuation.
+  return new URL(url.pathname, INTERFAX_DOCUMENT_ORIGIN)
 }
 
 /** Creates an RFC 7617 Basic authorization value using UTF-8 credentials. */

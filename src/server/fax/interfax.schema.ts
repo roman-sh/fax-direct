@@ -12,7 +12,8 @@ export const interfaxFaxSchema = z.object({
   costPerUnit: z.number().nonnegative(),
   destinationFax: z.string(),
   duration: z.number().nonnegative(),
-  id: z.number().int().nonnegative(),
+  // The REST API can represent a transaction ID as a number or an opaque string.
+  id: z.union([z.number().int().nonnegative(), z.string().min(1)]),
   pageHeader: z.string().nullable(),
   pageOrientation: z.string(),
   pageSize: z.string(),

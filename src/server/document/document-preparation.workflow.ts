@@ -15,6 +15,7 @@ import {
   type FileTypeResult,
 } from "file-type"
 
+import { INTERFAX_DOCUMENT_LIMIT_BYTES } from "@/config"
 import type { MarketConfig } from "@/server/config/market-config.schema"
 import { getMarketConfig } from "@/server/config/market-config.service"
 import {
@@ -361,7 +362,11 @@ async function validatePdfAndCountPages(
   })
 
   try {
-    const { pageCount } = await inspectPdfFile(file, config.fax)
+    const { pageCount } = await inspectPdfFile(file, {
+      maxPages: config.fax.maxPages,
+      // A market can set a lower limit, but the prepared PDF must fit InterFAX.
+      maxFileBytes: Math.min(config.fax.maxFileBytes, INTERFAX_DOCUMENT_LIMIT_BYTES),
+    })
 
     return {
       isValid: true,

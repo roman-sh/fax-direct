@@ -1,7 +1,7 @@
 /**
  * Adapts one session document in R2 to InterFAX's storage-agnostic document
- * source. The read is pinned to the initially observed R2 ETag so a changed
- * object cannot be submitted under stale session metadata.
+ * source. Every read uses the same R2 ETag so a fax cannot mix bytes from
+ * different versions of the document.
  */
 import type { InterfaxDocumentSource } from "@/server/fax/interfax.service"
 import type { FaxSessionReadyDocument } from "@/shared/session/fax-session.types"
@@ -50,22 +50,24 @@ export async function createR2InterfaxDocumentSource(
 
   return {
     sizeBytes: object.size,
-    read: () =>
-      readR2Document(bucket, document.objectKey, object.etag, object.size),
+    read: (range) =>
+      readR2Document(bucket, document.objectKey, object.etag, object.size, range),
   }
 }
 
-/** Reads the complete document while requiring the original R2 object version. */
+/** Reads the requested bytes while requiring the original R2 object version. */
 async function readR2Document(
   bucket: R2Bucket,
   objectKey: string,
   etag: string,
-  objectSize: number
+  objectSize: number,
+  range?: Parameters<InterfaxDocumentSource["read"]>[0]
 ): Promise<ArrayBuffer> {
   const object = await bucket.get(objectKey, {
     onlyIf: {
       etagMatches: etag,
     },
+    range,
   })
 
   if (!object) {
@@ -84,10 +86,11 @@ async function readR2Document(
 
   const bytes = await object.arrayBuffer()
 
-  if (bytes.byteLength !== objectSize) {
+  const expected = range?.length ?? objectSize
+  if (bytes.byteLength !== expected) {
     throw new R2InterfaxDocumentSourceError(
       "DOCUMENT_READ_INCOMPLETE",
-      `R2 returned ${bytes.byteLength} bytes for '${objectKey}' instead of ${objectSize}.`
+      `R2 returned ${bytes.byteLength} bytes for '${objectKey}' instead of ${expected}.`
     )
   }
 
