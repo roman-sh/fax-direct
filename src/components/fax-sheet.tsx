@@ -57,6 +57,19 @@ export function FaxSheet(props: FaxSheetProps) {
   // would be worse than either.
   const [generation, setGeneration] = useState(0)
   const [isStartingNewFax, setIsStartingNewFax] = useState(false)
+  const [formHasPainted, setFormHasPainted] = useState(false)
+  const sessionStatus = faxSession.state.status
+
+  useEffect(() => {
+    if (!props.splitLayout || sessionStatus !== "ready" || formHasPainted) return
+
+    // Give the restored form a frame to paint before animating the header icon.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setFormHasPainted(true))
+    })
+
+    return () => cancelAnimationFrame(frame)
+  }, [props.splitLayout, sessionStatus, formHasPainted])
 
   async function handleStartNewFax() {
     setIsStartingNewFax(true)
@@ -69,38 +82,35 @@ export function FaxSheet(props: FaxSheetProps) {
     }
   }
 
+  let content: ReactNode
+
   if (faxSession.state.status === "loading") {
-    if (props.splitLayout) {
-      return <FaxSessionSkeleton />
-    }
-    return (
+    content = props.splitLayout ? <FaxSessionSkeleton /> : (
       <EntryMotion>
-      <section className="flex w-full max-w-6xl flex-col gap-4" aria-label="טעינת תהליך שליחת פקס">
-        <EntryCard layout className="min-h-[27rem] gap-0 py-0 shadow-xl shadow-foreground/5">
-          <DocumentStep
-            document={null}
-            storedDocument={null}
-            file={null}
-            selection={{ status: "empty" }}
-            upload={{ status: "idle" }}
-            maxFileBytes={props.maxFileBytes}
-            maxPages={props.maxPages}
-            introPreview={<FaxFlowAnimation quote={props.price} />}
-            isRestoring
-            onSelectFile={() => {}}
-            onContinue={() => {}}
-          />
-        </EntryCard>
-        <EntryGuide data-guide-position="below">
-          <HowItWorks price={props.price} anchorId="pricing" />
-        </EntryGuide>
-      </section>
+        <section className="flex w-full max-w-6xl flex-col gap-4" aria-label="טעינת תהליך שליחת פקס">
+          <EntryCard layout className="min-h-[27rem] gap-0 py-0 shadow-xl shadow-foreground/5">
+            <DocumentStep
+              document={null}
+              storedDocument={null}
+              file={null}
+              selection={{ status: "empty" }}
+              upload={{ status: "idle" }}
+              maxFileBytes={props.maxFileBytes}
+              maxPages={props.maxPages}
+              introPreview={<FaxFlowAnimation quote={props.price} />}
+              isRestoring
+              onSelectFile={() => {}}
+              onContinue={() => {}}
+            />
+          </EntryCard>
+          <EntryGuide data-guide-position="below">
+            <HowItWorks price={props.price} anchorId="pricing" />
+          </EntryGuide>
+        </section>
       </EntryMotion>
     )
-  }
-
-  if (faxSession.state.status === "error") {
-    return (
+  } else if (faxSession.state.status === "error") {
+    content = (
       <div className="flex w-full max-w-6xl flex-col gap-4">
         <SessionStateCard>
           <CircleAlert className="size-7 text-destructive" />
@@ -112,19 +122,26 @@ export function FaxSheet(props: FaxSheetProps) {
         {!props.splitLayout && <HowItWorks price={props.price} anchorId="pricing" />}
       </div>
     )
+  } else {
+    content = (
+      <HydratedFaxFlow
+        key={generation}
+        {...props}
+        session={faxSession.state.session}
+        onSessionChange={faxSession.update}
+        onDocumentUploaded={faxSession.acceptDocumentUpload}
+        beat={faxSession.beat}
+        isStartingNewFax={isStartingNewFax}
+        onStartNewFax={() => void handleStartNewFax()}
+      />
+    )
   }
 
   return (
-    <HydratedFaxFlow
-      key={generation}
-      {...props}
-      session={faxSession.state.session}
-      onSessionChange={faxSession.update}
-      onDocumentUploaded={faxSession.acceptDocumentUpload}
-      beat={faxSession.beat}
-      isStartingNewFax={isStartingNewFax}
-      onStartNewFax={() => void handleStartNewFax()}
-    />
+    <>
+      {formHasPainted && <span hidden data-fax-form-shown="" />}
+      {content}
+    </>
   )
 }
 

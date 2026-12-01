@@ -66,8 +66,8 @@
   to { background-position: 100% 0; }
 }
 
-.fax-payment-info-icon {
-  animation: fax-payment-info-spin 750ms linear 200ms;
+#send-fax:has([data-fax-form-shown]) .fax-payment-info-icon {
+  animation: fax-payment-info-spin 750ms linear;
 }
 
 /* Animista's Rotate Scale Up with two turns in one scale cycle. */

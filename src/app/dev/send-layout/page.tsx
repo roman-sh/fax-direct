@@ -7,6 +7,7 @@ import { SendLayoutForm } from "./send-layout-form"
 export default function SendLayoutPreview() {
   return (
     <SendLayoutShell price={{ amount: marketConfig.price.amount, currency: "ILS" }} {...marketConfig.fax}>
+      <span hidden data-fax-form-shown="" />
       <SendLayoutForm />
     </SendLayoutShell>
   )
