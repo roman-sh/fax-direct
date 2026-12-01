@@ -66,6 +66,17 @@
   to { background-position: 100% 0; }
 }
 
+.fax-payment-info-icon {
+  animation: fax-payment-info-spin 750ms linear 200ms;
+}
+
+/* Animista's Rotate Scale Up with two turns in one scale cycle. */
+@keyframes fax-payment-info-spin {
+  from { transform: scale(1) rotateZ(0); }
+  50% { transform: scale(2) rotateZ(360deg); }
+  to { transform: scale(1) rotateZ(720deg); }
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

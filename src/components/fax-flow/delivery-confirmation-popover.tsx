@@ -127,7 +127,7 @@ export function DeliveryConfirmationPopover({
                           ? feedbackId
                           : undefined
                       }
-                      className="h-10 text-base placeholder:text-muted-foreground/40 focus-visible:border-muted-foreground/60 focus-visible:ring-0 md:text-base"
+                      className="h-10 text-[13px] placeholder:text-muted-foreground/40 focus-visible:border-muted-foreground/60 focus-visible:ring-0 md:text-[13px]"
                     />
                   </div>
                   <Button

@@ -40,7 +40,7 @@ export function SendLayoutShell({
                 aria-haspopup="dialog"
                 className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
               >
-                <Info aria-hidden="true" className="size-4" />
+                <Info aria-hidden="true" className="fax-payment-info-icon size-4" />
               </a>
             </div>
           </div>
